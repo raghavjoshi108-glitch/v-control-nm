@@ -33,7 +33,10 @@ window.VoiceCoach = (function () {
     );
   }
 
-  function buildEmployerBriefing(state, lang = 'kn-IN') {
+  function buildEmployerBriefing(state, lang = 'kn-IN', callerRole = 'sales') {
+    if (callerRole !== 'owner') {
+      throw new Error('ACCESS_DENIED: Employer Smart Briefing is strictly restricted to Owner role.');
+    }
     const totalDue = (state.dealers || []).reduce((s, d) => s + Number(d.due || 0), 0);
     const critical = (state.dealers || []).filter((d) => d.overdueDays > 30);
     const oos = (state.products || []).filter((p) => p.stock === 0);
