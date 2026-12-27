@@ -454,7 +454,91 @@
     bindViewEvents(document.getElementById('viewRoot'));
   }
 
-  document.getElementById('syncNowBtn').addEventListener('click', () => { countdown = 30; document.getElementById('syncLabel').textContent = 'Synced · 30s'; toast('All devices synced.'); });
-  setInterval(() => { countdown = countdown <= 1 ? 30 : countdown - 1; document.getElementById('syncLabel').textContent = `Synced · ${countdown}s`; }, 1000);
+  async function runCloudSync(manual = false) {
+    const supa = window.VCONTROL_SUPABASE;
+    if (!supa || !supa.getSession || !supa.getSession()) {
+      if (manual) toast('Local mode synced. Sign in via Cloud Sign In for multi-device sync.');
+      return;
+    }
+    try {
+      const data = await supa.syncPull();
+      if (data) {
+        if (Array.isArray(data.dealers) && data.dealers.length) {
+          state.dealers = data.dealers.map((d) => ({
+            id: d.id, name: d.tally_ledger_name, city: d.city || 'Karnataka', pin: '', phone: d.phone || '',
+            gstin: d.gstin || '', creditLimit: Number(d.credit_limit || 300000), due: Number(d.due_amount || 0),
+            overdueDays: Number(d.overdue_days || 0), risk: d.risk_tier || 'Healthy', assignedEmployee: 'Rakesh Gowda'
+          }));
+        }
+        if (Array.isArray(data.stockItems) && data.stockItems.length) {
+          state.products = data.stockItems.map((p) => ({
+            sku: p.sku || p.tally_stock_name.slice(0, 12), name: p.tally_stock_name, category: p.category || 'Electrical',
+            unit: p.base_unit || 'Nos', price: Number(p.rate || 0), stock: Number(p.closing_qty || 0),
+            reorderLevel: Number(p.reorder_level || 20), hsn: p.hsn || '8536', godown: p.primary_godown || 'Main Godown'
+          }));
+        }
+        saveState();
+        renderAll();
+        if (manual) toast('Cloud synced with Supabase (v-control-nm)!');
+      }
+    } catch (err) {
+      if (manual) toast('Cloud sync error: ' + err.message);
+    }
+  }
+
+  function refreshCloudBtn() {
+    const btn = document.getElementById('cloudAuthBtn');
+    const supa = window.VCONTROL_SUPABASE;
+    if (!btn) return;
+    const s = supa && supa.getSession ? supa.getSession() : null;
+    btn.textContent = s ? `Cloud: ${s.user?.email?.split('@')[0] || 'Signed In'} (Out)` : 'Cloud Sign In';
+  }
+
+  document.getElementById('cloudAuthBtn')?.addEventListener('click', async () => {
+    const supa = window.VCONTROL_SUPABASE;
+    if (supa && supa.getSession && supa.getSession()) {
+      await supa.signOut();
+      refreshCloudBtn();
+      toast('Signed out from cloud.');
+      return;
+    }
+    const modal = document.getElementById('cloudAuthModal');
+    if (modal) modal.style.display = 'flex';
+  });
+  document.getElementById('cloudCancelBtn')?.addEventListener('click', () => {
+    const modal = document.getElementById('cloudAuthModal');
+    if (modal) modal.style.display = 'none';
+  });
+  document.getElementById('cloudAuthForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('cloudEmail').value.trim();
+    const pass = document.getElementById('cloudPass').value;
+    try {
+      await window.VCONTROL_SUPABASE.signIn(email, pass);
+      document.getElementById('cloudAuthModal').style.display = 'none';
+      refreshCloudBtn();
+      toast('Signed in to V-CONTROL (NM) cloud!');
+      runCloudSync(true);
+    } catch (err) {
+      toast('Sign-in failed: ' + err.message);
+    }
+  });
+
+  document.getElementById('syncNowBtn').addEventListener('click', () => {
+    countdown = 30;
+    document.getElementById('syncLabel').textContent = 'Synced · 30s';
+    runCloudSync(true);
+  });
+  setInterval(() => {
+    countdown -= 1;
+    if (countdown <= 0) {
+      countdown = 30;
+      runCloudSync(false);
+    }
+    document.getElementById('syncLabel').textContent = `Synced · ${countdown}s`;
+  }, 1000);
+
+  refreshCloudBtn();
   renderAll();
 })();
+

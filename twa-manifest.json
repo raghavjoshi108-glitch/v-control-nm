@@ -1,0 +1,31 @@
+{
+  "packageId": "in.vcontrol.nm",
+  "host": "raghavjoshi108-glitch.github.io",
+  "name": "V-CONTROL (NM)",
+  "launcherName": "V-CONTROL NM",
+  "display": "standalone",
+  "themeColor": "#0A0D12",
+  "themeColorDark": "#0A0D12",
+  "navigationColor": "#0A0D12",
+  "navigationColorDark": "#0A0D12",
+  "navigationDividerColor": "#F2A900",
+  "backgroundColor": "#0A0D12",
+  "enableNotifications": true,
+  "startUrl": "/v-control-nm/index.html?source=pwa",
+  "iconUrl": "https://raghavjoshi108-glitch.github.io/v-control-nm/assets/V-CONTROL_App_Icon_512x512.png",
+  "maskableIconUrl": "https://raghavjoshi108-glitch.github.io/v-control-nm/assets/icon-maskable-512.png",
+  "monochromeIconUrl": "https://raghavjoshi108-glitch.github.io/v-control-nm/assets/V-CONTROL_App_Icon_192x192.png",
+  "splashScreenFadeOutDuration": 300,
+  "appVersionName": "2.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    { "name": "Order Form", "shortName": "Order", "url": "/v-control-nm/index.html#orderform" },
+    { "name": "Tours & TA/DA", "shortName": "Tours", "url": "/v-control-nm/index.html#tours" },
+    { "name": "Tally Sync", "shortName": "Tally", "url": "/v-control-nm/index.html#tally" }
+  ],
+  "fallbackType": "customtabs",
+  "features": {},
+  "orientation": "portrait",
+  "isChromeOSOnly": false,
+  "webManifestUrl": "https://raghavjoshi108-glitch.github.io/v-control-nm/manifest.webmanifest"
+}

@@ -77,37 +77,41 @@ window.VoiceCoach = (function () {
     // 1) Try live realistic Gemini TTS Aoede Edge Function on standalone v-control-nm Supabase
     const supa = window.VCONTROL_SUPABASE;
     if (supa && supa.url && supa.publishableKey) {
-      try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 12000);
-        const res = await fetch(`${supa.url}${VOICE_CONFIG.edgeFunctionPath}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': supa.publishableKey,
-            'Authorization': `Bearer ${supa.publishableKey}`
-          },
-          body: JSON.stringify({
-            text,
-            lang,
-            voiceName: VOICE_CONFIG.voiceName,
-            voiceStyle: VOICE_CONFIG.voiceStyle
-          }),
-          signal: ctrl.signal
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-          const blob = await res.blob();
-          const url = URL.createObjectURL(blob);
-          activeAudio = new Audio(url);
-          activeAudio.onended = () => { if (onStateChange) onStateChange(false, 'Done'); };
-          activeAudio.onerror = () => { if (onStateChange) onStateChange(false, 'Playback error'); };
-          await activeAudio.play();
-          if (onStateChange) onStateChange(true, 'Playing Aoede AI Female Voice');
-          return;
+      const session = supa.getSession ? supa.getSession() : null;
+      const bearer = session?.access_token;
+      if (bearer) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 15000);
+          const res = await fetch(`${supa.url}${VOICE_CONFIG.edgeFunctionPath}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': supa.publishableKey,
+              'Authorization': `Bearer ${bearer}`
+            },
+            body: JSON.stringify({
+              text,
+              lang,
+              voiceName: VOICE_CONFIG.voiceName,
+              voiceStyle: VOICE_CONFIG.voiceStyle
+            }),
+            signal: ctrl.signal
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            activeAudio = new Audio(url);
+            activeAudio.onended = () => { if (onStateChange) onStateChange(false, 'Done'); };
+            activeAudio.onerror = () => { if (onStateChange) onStateChange(false, 'Playback error'); };
+            await activeAudio.play();
+            if (onStateChange) onStateChange(true, 'Playing Aoede AI Female Voice');
+            return;
+          }
+        } catch (_) {
+          // Gracefully fall back to tuned browser female voice
         }
-      } catch (_) {
-        // Gracefully fall back to tuned browser female voice
       }
     }
 
