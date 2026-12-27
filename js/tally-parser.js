@@ -1,14 +1,12 @@
 /**
- * V-CONTROL (NM) — Hardened Tally Prime Exchange File Parser (v2)
- * Stress-tested against real Tally Prime Windows/Cloud export quirks:
- *   - UTF-16LE / UTF-16BE / UTF-8 BOM & null-byte stripping
- *   - Illegal XML 1.0 control characters (e.g., Tally's classic &#4; Not Applicable)
- *   - Unescaped bare ampersands in party/item names (e.g., "Om Sai & Sons")
- *   - Indian comma formatting & Dr/Cr accounting signs
- *   - Multi-godown BATCHALLOCATIONS.LIST preservation
- *   - XML ENVELOPE/TALLYMESSAGE + Display Report XML (DSPACCNAME/DSPCLAMTA)
- *   - JSON (flat, keyed, tallymessage, nested ENVELOPE.BODY.IMPORTDATA.REQUESTDATA)
- *   - CSV / TSV / Excel 2003 SpreadsheetML (.xls) / HTML-table (.xls)
+ * V-CONTROL (NM) — Tally Prime Exchange File Parser (v3 — Real Report Ready)
+ * Supports ALL Tally Prime export formats:
+ *   1. Master.xml (ENVELOPE -> TALLYMESSAGE: LEDGER, STOCKITEM, BATCHALLOCATIONS.LIST, VOUCHER)
+ *   2. GrpBills.xml (Group Outstandings / Bills Receivable: BILLFIXED, BILLDATE, BILLREF, BILLPARTY, BILLCL, BILLDUE, BILLOVERDUE)
+ *   3. GrpSum.xml (Group Summary: DSPACCNAME/DSPDISPNAME + DSPACCINFO/DSPCLDRAMT/DSPCLDRAMTA/DSPCLCRAMTA)
+ *   4. GrpSum.json / GrpBills.json / Tally JSON (flat, keyed, DSPACCNAME, BILLFIXED, ENVELOPE.TALLYMESSAGE)
+ *   5. GrpSum.xlsx / .xls / .csv / .tsv (binary .xlsx via SheetJS when available, Excel XML, HTML .xls, CSV/TSV)
+ *   6. Windows UTF-16LE/BE/UTF-8 BOM, illegal &#4; control chars, bare '&' escaping, Indian Dr/Cr signs
  */
 
 window.TallyParser = (function () {
@@ -18,23 +16,13 @@ window.TallyParser = (function () {
     return String(val == null ? '' : val).replace(/\s+/g, ' ').trim();
   }
 
-  /**
-   * Sanitizes raw Tally text (handles UTF-8/16 BOM, null bytes from UTF-16LE read as UTF-8).
-   */
   function sanitizeRaw(content) {
     let s = String(content == null ? '' : content);
     if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1);
-    // Strip UTF-16 null padding if file was decoded as UTF-8/Latin1
     if (s.indexOf('\u0000') !== -1) s = s.replace(/\u0000/g, '');
     return s;
   }
 
-  /**
-   * Sanitizes XML 1.0 content for Tally Prime quirks:
-   *  - removes &#4; and other illegal numeric control entities
-   *  - removes raw ASCII control chars outside tab/LF/CR
-   *  - escapes bare '&' not part of a valid XML entity
-   */
   function sanitizeTallyXML(raw) {
     let s = sanitizeRaw(raw);
     s = s.replace(/&#(?:[0-8]|1[124-9]|2\d|3[01]);/g, '');
@@ -100,7 +88,7 @@ window.TallyParser = (function () {
     const trimmed = sanitizeRaw(content).trim();
     if (lower.endsWith('.json') || trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json';
     if (/<html|<table/i.test(trimmed) && lower.endsWith('.xls')) return 'html-xls';
-    if (/<\?xml|<ENVELOPE|<TALLYMESSAGE|<Workbook/i.test(trimmed) || lower.endsWith('.xml')) {
+    if (/<\?xml|<ENVELOPE|<TALLYMESSAGE|<BILLFIXED|<DSPACCNAME|<Workbook/i.test(trimmed) || lower.endsWith('.xml')) {
       if (/<Workbook/i.test(trimmed)) return 'spreadsheet-xml';
       return 'xml';
     }
@@ -113,6 +101,7 @@ window.TallyParser = (function () {
       fileName: fileName || 'tally-import',
       importedAt: new Date().toISOString(),
       ledgers: [],
+      bills: [],
       stockItems: [],
       vouchers: [],
       warnings: [],
@@ -120,17 +109,67 @@ window.TallyParser = (function () {
     };
   }
 
+  function aggregateBillsIntoLedgers(res) {
+    if (!res.bills.length || res.ledgers.length > 0) return;
+    const byParty = new Map();
+    for (const b of res.bills) {
+      const key = b.party.toLowerCase();
+      if (!byParty.has(key)) {
+        byParty.set(key, {
+          name: b.party,
+          parent: 'Sundry Debtors',
+          due: 0,
+          openingBalance: 0,
+          closingBalance: 0,
+          creditDays: 30,
+          overdueDays: 0,
+          phone: '',
+          gstin: '',
+          city: 'Karnataka',
+          billCount: 0,
+          source: res.format
+        });
+      }
+      const d = byParty.get(key);
+      d.due += b.pending;
+      d.closingBalance = -d.due;
+      d.overdueDays = Math.max(d.overdueDays, b.overdueDays || 0);
+      d.billCount += 1;
+    }
+    res.ledgers = [...byParty.values()];
+  }
+
   function parseXML(content, fileName) {
     const res = emptyResult('Tally Prime XML', fileName);
     const cleaned = sanitizeTallyXML(content);
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(cleaned, 'text/xml');
-    const parseErr = doc.getElementsByTagName('parsererror')[0];
-    if (parseErr) {
-      res.warnings.push('XML parser reported a recovery warning on malformed tags.');
+    const doc = new DOMParser().parseFromString(cleaned, 'text/xml');
+    if (doc.getElementsByTagName('parsererror')[0]) {
+      res.warnings.push('XML parser recovered from malformed tags.');
     }
 
-    // 1. LEDGER nodes
+    // 1. GrpBills.xml — Group Outstandings / Bills Receivable (BILLFIXED + BILLCL + BILLDUE + BILLOVERDUE)
+    const billFixed = doc.getElementsByTagName('BILLFIXED');
+    if (billFixed.length > 0) {
+      res.format = 'Tally Prime GrpBills XML';
+      const billCl = doc.getElementsByTagName('BILLCL');
+      const billDue = doc.getElementsByTagName('BILLDUE');
+      const billOverdue = doc.getElementsByTagName('BILLOVERDUE');
+      for (let i = 0; i < billFixed.length; i++) {
+        const bf = billFixed[i];
+        const party = firstText(bf, ['BILLPARTY', 'PARTYNAME']);
+        const ref = firstText(bf, ['BILLREF', 'BILLNAME']) || `BILL-${i + 1}`;
+        const date = formatTallyDate(firstText(bf, ['BILLDATE', 'DATE']));
+        const pending = billCl[i] ? Math.abs(parseTallyNumber(billCl[i].textContent)) : 0;
+        const dueDate = billDue[i] ? cleanText(billDue[i].textContent) : '';
+        const overdueDays = billOverdue[i] ? Math.max(0, parseInt(String(billOverdue[i].textContent).match(/\d+/)?.[0] || '0', 10)) : 0;
+        if (party) {
+          res.bills.push({ ref, date, party, pending, dueDate, overdueDays, source: 'GrpBills XML' });
+        }
+      }
+      aggregateBillsIntoLedgers(res);
+    }
+
+    // 2. Master.xml — LEDGER nodes
     const ledgers = doc.getElementsByTagName('LEDGER');
     for (let i = 0; i < ledgers.length; i++) {
       const node = ledgers[i];
@@ -139,24 +178,24 @@ window.TallyParser = (function () {
       const parent = firstText(node, ['PARENT']) || 'Sundry Debtors';
       const closingRaw = firstText(node, ['CLOSINGBALANCE', 'OPENINGBALANCE']);
       const closingNum = parseTallyNumber(closingRaw);
-      const due = Math.abs(closingNum);
       const creditDaysRaw = firstText(node, ['BILLCREDITPERIOD', 'CREDITPERIOD']);
       const creditDays = parseInt(creditDaysRaw.match(/\d+/)?.[0] || '30', 10);
       res.ledgers.push({
         name,
         parent,
-        due,
+        due: Math.abs(closingNum),
         openingBalance: parseTallyNumber(firstText(node, ['OPENINGBALANCE'])),
         closingBalance: closingNum,
         creditDays,
+        overdueDays: 0,
         phone: firstText(node, ['LEDGERMOBILE', 'LEDGERPHONE', 'PHONE', 'MOBILE']),
         gstin: firstText(node, ['PARTYGSTIN', 'GSTIN', 'INCOMETAXNUMBER']),
         city: firstText(node, ['STATENAME', 'CITY', 'ADDRESS']) || 'Karnataka',
-        source: 'Tally XML'
+        source: 'Master XML'
       });
     }
 
-    // 2. STOCKITEM nodes with full multi-godown BATCHALLOCATIONS.LIST support
+    // 3. Master.xml — STOCKITEM nodes with multi-godown BATCHALLOCATIONS.LIST
     const stocks = doc.getElementsByTagName('STOCKITEM');
     for (let i = 0; i < stocks.length; i++) {
       const node = stocks[i];
@@ -168,7 +207,6 @@ window.TallyParser = (function () {
       const rate = Math.abs(parseTallyNumber(firstText(node, ['CLOSINGRATE', 'OPENINGRATE', 'STANDARDPRICE', 'RATE'])));
       const reorderObj = parseTallyQty(firstText(node, ['REORDERBASE', 'MINIMUMLEVEL']));
       const hsn = firstText(node, ['HSNCODE']) || '8536';
-
       const batchNodes = node.getElementsByTagName('BATCHALLOCATIONS.LIST');
       const batches = [];
       for (let b = 0; b < batchNodes.length; b++) {
@@ -178,22 +216,15 @@ window.TallyParser = (function () {
         const bRate = Math.abs(parseTallyNumber(firstText(bn, ['CLOSINGRATE', 'RATE'])));
         batches.push({ godown: bGodown, qty: bQty.qty, unit: bQty.unit || unit, rate: bRate || rate });
       }
-
       res.stockItems.push({
-        name,
-        category: parent,
-        qty: qtyObj.qty,
-        unit,
-        rate,
-        reorderLevel: reorderObj.qty || 20,
-        hsn,
+        name, category: parent, qty: qtyObj.qty, unit, rate,
+        reorderLevel: reorderObj.qty || 20, hsn,
         godown: batches[0]?.godown || firstText(node, ['GODOWNNAME']) || 'Main Godown',
-        batches,
-        source: 'Tally XML'
+        batches, source: 'Master XML'
       });
     }
 
-    // 3. VOUCHER nodes
+    // 4. VOUCHER nodes
     const vouchers = doc.getElementsByTagName('VOUCHER');
     for (let i = 0; i < vouchers.length; i++) {
       const node = vouchers[i];
@@ -202,7 +233,6 @@ window.TallyParser = (function () {
       const date = formatTallyDate(firstText(node, ['DATE', 'EFFECTIVEDATE']));
       const party = firstText(node, ['PARTYLEDGERNAME', 'PARTYNAME']);
       const narration = firstText(node, ['NARRATION']);
-
       let amount = 0;
       const ledgerEntries = node.getElementsByTagName('ALLLEDGERENTRIES.LIST');
       for (let j = 0; j < ledgerEntries.length; j++) {
@@ -212,7 +242,6 @@ window.TallyParser = (function () {
         if (party && leName.toLowerCase() === party.toLowerCase()) amount = Math.abs(leAmt);
         else if (amount === 0 && Math.abs(leAmt) > 0) amount = Math.abs(leAmt);
       }
-
       const invEntries = node.getElementsByTagName('ALLINVENTORYENTRIES.LIST');
       const items = [];
       for (let j = 0; j < invEntries.length; j++) {
@@ -223,35 +252,43 @@ window.TallyParser = (function () {
         const a = Math.abs(parseTallyNumber(firstText(ie, ['AMOUNT'])));
         if (itemName) items.push({ name: itemName, qty: q.qty, unit: q.unit, rate: r, amount: a });
       }
-
       if (party || amount > 0 || items.length > 0) {
-        res.vouchers.push({
-          voucherNo: vchNo,
-          type: vchType,
-          date,
-          party: party || 'Cash / Counter',
-          amount,
-          items,
-          narration,
-          source: 'Tally XML'
-        });
+        res.vouchers.push({ voucherNo: vchNo, type: vchType, date, party: party || 'Cash / Counter', amount, items, narration, source: 'Tally XML' });
       }
     }
 
-    // 4. Fallback for Display Report XML (DSPACCNAME / DSPCLAMTA)
-    if (res.ledgers.length === 0 && res.stockItems.length === 0 && res.vouchers.length === 0) {
+    // 5. GrpSum.xml — Group Summary Report XML (DSPACCNAME / DSPACCINFO / DSPCLDRAMTA / DSPCLCRAMTA / DSPCLAMTA)
+    if (res.ledgers.length === 0 && res.bills.length === 0 && res.stockItems.length === 0) {
       const names = doc.getElementsByTagName('DSPACCNAME');
-      const amts = doc.getElementsByTagName('DSPCLAMTA');
-      for (let i = 0; i < names.length; i++) {
-        const name = firstText(names[i], ['DSPDISPNAME']) || cleanText(names[i].textContent);
-        const amt = amts[i] ? Math.abs(parseTallyNumber(amts[i].textContent)) : 0;
-        if (name) {
-          res.ledgers.push({ name, parent: 'Sundry Debtors', due: amt, creditDays: 30, city: 'Karnataka', source: 'Tally Report XML' });
+      const infos = doc.getElementsByTagName('DSPACCINFO');
+      const clAmts = doc.getElementsByTagName('DSPCLAMTA');
+      if (names.length > 0) {
+        res.format = 'Tally Prime GrpSum XML';
+        for (let i = 0; i < names.length; i++) {
+          const name = firstText(names[i], ['DSPDISPNAME']) || cleanText(names[i].textContent);
+          if (!name) continue;
+          let dr = 0, cr = 0, fallback = 0;
+          if (infos[i]) {
+            dr = Math.abs(parseTallyNumber(firstText(infos[i], ['DSPCLDRAMTA', 'DSPCLDRAMT'])));
+            cr = Math.abs(parseTallyNumber(firstText(infos[i], ['DSPCLCRAMTA', 'DSPCLCRAMT'])));
+            fallback = Math.abs(parseTallyNumber(firstText(infos[i], ['DSPCLAMTA', 'DSPNETAMTA'])));
+          }
+          if (!dr && !cr && !fallback && clAmts[i]) {
+            fallback = Math.abs(parseTallyNumber(clAmts[i].textContent));
+          }
+          const due = dr || cr || fallback;
+          res.ledgers.push({
+            name, parent: 'Sundry Debtors', due,
+            openingBalance: 0, closingBalance: -due,
+            creditDays: 30, overdueDays: 0,
+            phone: '', gstin: '', city: 'Karnataka',
+            source: 'GrpSum XML'
+          });
         }
       }
     }
 
-    res.rawCount = res.ledgers.length + res.stockItems.length + res.vouchers.length;
+    res.rawCount = res.ledgers.length + res.bills.length + res.stockItems.length + res.vouchers.length;
     return res;
   }
 
@@ -268,7 +305,38 @@ window.TallyParser = (function () {
     const pushRow = (obj) => {
       if (!obj || typeof obj !== 'object') return;
       const keys = Object.keys(obj).reduce((acc, k) => { acc[k.toLowerCase()] = obj[k]; return acc; }, {});
-      const name = keys.name || keys.ledgername || keys.party || keys.partyledgername || keys.dealer;
+
+      // Handle GrpSum.json nested DSPACCNAME / DSPACCINFO
+      if (keys.dspaccname || keys.dspdispname) {
+        const name = cleanText(
+          typeof keys.dspaccname === 'object' ? (keys.dspaccname?.DSPDISPNAME || keys.dspaccname?.dspdispname) : (keys.dspdispname || keys.dspaccname)
+        );
+        const info = keys.dspaccinfo || keys;
+        const dr = Math.abs(parseTallyNumber(info?.DSPCLDRAMT?.DSPCLDRAMTA ?? info?.DSPCLDRAMTA ?? info?.dspcldramta ?? keys.debit ?? keys.dr));
+        const cr = Math.abs(parseTallyNumber(info?.DSPCLCRAMT?.DSPCLCRAMTA ?? info?.DSPCLCRAMTA ?? info?.dspclcramta ?? keys.credit ?? keys.cr));
+        const amt = dr || cr || Math.abs(parseTallyNumber(info?.DSPCLAMTA ?? keys.closingbalance ?? keys.amount));
+        if (name) {
+          res.format = 'Tally Prime GrpSum JSON';
+          res.ledgers.push({ name, parent: 'Sundry Debtors', due: amt, openingBalance: 0, closingBalance: -amt, creditDays: 30, overdueDays: 0, phone: '', gstin: '', city: 'Karnataka', source: 'GrpSum JSON' });
+        }
+        return;
+      }
+
+      // Handle GrpBills.json BILLFIXED / BILLPARTY / BILLCL
+      if (keys.billfixed || keys.billparty || keys.billref) {
+        const bf = keys.billfixed || keys;
+        const party = cleanText(bf.BILLPARTY || bf.billparty || keys.party);
+        const ref = cleanText(bf.BILLREF || bf.billref || `BILL-${res.bills.length + 1}`);
+        const pending = Math.abs(parseTallyNumber(keys.billcl ?? keys.closingbalance ?? keys.pending ?? keys.amount));
+        const overdueDays = Math.max(0, parseInt(String(keys.billoverdue ?? keys.overdue ?? 0).match(/\d+/)?.[0] || '0', 10));
+        if (party) {
+          res.format = 'Tally Prime GrpBills JSON';
+          res.bills.push({ ref, date: formatTallyDate(bf.BILLDATE || bf.billdate), party, pending, dueDate: cleanText(keys.billdue || ''), overdueDays, source: 'GrpBills JSON' });
+        }
+        return;
+      }
+
+      const name = keys.name || keys.ledgername || keys.party || keys.partyledgername || keys.dealer || keys.particulars;
       const itemName = keys.stockitemname || keys.sku || keys.product || keys.item;
       const vchNo = keys.vouchernumber || keys.voucherno || keys.invoice;
 
@@ -288,21 +356,23 @@ window.TallyParser = (function () {
         res.stockItems.push({
           name: cleanText(itemName || name),
           category: cleanText(keys.parent || keys.category || keys.group || 'Electrical Goods'),
-          qty: q.qty,
-          unit: cleanText(keys.baseunits || keys.unit || q.unit),
+          qty: q.qty, unit: cleanText(keys.baseunits || keys.unit || q.unit),
           rate: Math.abs(parseTallyNumber(keys.closingrate ?? keys.rate ?? keys.price ?? 0)),
           reorderLevel: Math.abs(parseTallyNumber(keys.reorderlevel ?? keys.reorder ?? 20)),
           hsn: cleanText(keys.hsn || keys.hsncode || '8536'),
           godown: cleanText(keys.godown || keys.godownname || 'Main Godown'),
-          batches: [],
-          source: 'Tally JSON'
+          batches: [], source: 'Tally JSON'
         });
       } else if (name) {
+        const drAmt = Math.abs(parseTallyNumber(keys.debit ?? keys.dr ?? 0));
+        const crAmt = Math.abs(parseTallyNumber(keys.credit ?? keys.cr ?? 0));
+        const due = Math.abs(parseTallyNumber(keys.closingbalance ?? keys.closing_balance ?? keys.due ?? keys.balance ?? keys.amount ?? (drAmt || crAmt)));
         res.ledgers.push({
           name: cleanText(name),
           parent: cleanText(keys.parent || keys.group || 'Sundry Debtors'),
-          due: Math.abs(parseTallyNumber(keys.closingbalance ?? keys.due ?? keys.balance ?? keys.amount ?? 0)),
+          due, openingBalance: 0, closingBalance: -due,
           creditDays: parseInt(keys.creditdays || keys.billcreditperiod || 30, 10) || 30,
+          overdueDays: 0,
           phone: cleanText(keys.phone || keys.mobile || keys.ledgermobile || ''),
           gstin: cleanText(keys.gstin || keys.partygstin || ''),
           city: cleanText(keys.city || keys.state || 'Karnataka'),
@@ -311,62 +381,67 @@ window.TallyParser = (function () {
       }
     };
 
-    const unwrapTallyMessages = (msgs) => {
-      (Array.isArray(msgs) ? msgs : [msgs]).forEach((m) => {
-        if (!m || typeof m !== 'object') return;
-        if (m.LEDGER) pushRow(m.LEDGER);
-        if (m.STOCKITEM) pushRow({ ...m.STOCKITEM, stockitemname: m.STOCKITEM.NAME });
-        if (m.VOUCHER) pushRow({ ...m.VOUCHER, vouchernumber: m.VOUCHER.VOUCHERNUMBER || 'VCH' });
-        if (!m.LEDGER && !m.STOCKITEM && !m.VOUCHER) pushRow(m);
-      });
+    const unwrap = (node) => {
+      if (Array.isArray(node)) { node.forEach(unwrap); return; }
+      if (!node || typeof node !== 'object') return;
+      if (node.LEDGER) { pushRow(node.LEDGER); return; }
+      if (node.STOCKITEM) { pushRow({ ...node.STOCKITEM, stockitemname: node.STOCKITEM.NAME }); return; }
+      if (node.VOUCHER) { pushRow({ ...node.VOUCHER, vouchernumber: node.VOUCHER.VOUCHERNUMBER || 'VCH' }); return; }
+      if (Array.isArray(node.ledgers)) node.ledgers.forEach(pushRow);
+      if (Array.isArray(node.stockItems)) node.stockItems.forEach((s) => pushRow({ ...s, stockitemname: s.name || s.stockitemname }));
+      if (Array.isArray(node.vouchers)) node.vouchers.forEach((v) => pushRow({ ...v, vouchernumber: v.voucherNo || v.vouchernumber || 'VCH' }));
+      if (node.tallymessage) unwrap(node.tallymessage);
+      if (node.ENVELOPE?.BODY?.IMPORTDATA?.REQUESTDATA?.TALLYMESSAGE) unwrap(node.ENVELOPE.BODY.IMPORTDATA.REQUESTDATA.TALLYMESSAGE);
+      if (node.ENVELOPE?.BODY?.DATA) unwrap(node.ENVELOPE.BODY.DATA);
+      if (node.BODY?.DATA) unwrap(node.BODY.DATA);
+      if (Array.isArray(node.data)) unwrap(node.data);
+      if (Array.isArray(node.rows)) unwrap(node.rows);
+      if (node.DSPACCNAME || node.BILLFIXED || node.name || node.NAME || node.Particulars || node.particulars) pushRow(node);
     };
 
-    if (Array.isArray(data)) {
-      data.forEach(pushRow);
-    } else if (data && typeof data === 'object') {
-      if (Array.isArray(data.ledgers)) data.ledgers.forEach((l) => pushRow(l));
-      if (Array.isArray(data.stockItems)) data.stockItems.forEach((s) => pushRow({ ...s, stockitemname: s.name || s.stockitemname }));
-      if (Array.isArray(data.vouchers)) data.vouchers.forEach((v) => pushRow({ ...v, vouchernumber: v.voucherNo || v.vouchernumber || 'VCH' }));
-      if (data.tallymessage) unwrapTallyMessages(data.tallymessage);
-      const envMsgs = data.ENVELOPE?.BODY?.IMPORTDATA?.REQUESTDATA?.TALLYMESSAGE;
-      if (envMsgs) unwrapTallyMessages(envMsgs);
-    }
-
-    res.rawCount = res.ledgers.length + res.stockItems.length + res.vouchers.length;
+    unwrap(data);
+    aggregateBillsIntoLedgers(res);
+    res.rawCount = res.ledgers.length + res.bills.length + res.stockItems.length + res.vouchers.length;
     return res;
   }
 
   function parseCSVLine(line, delimiter) {
     const out = [];
-    let cur = '';
-    let inQuotes = false;
+    let cur = '', inQuotes = false;
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
       if (ch === '"') {
         if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
         else inQuotes = !inQuotes;
       } else if (ch === delimiter && !inQuotes) {
-        out.push(cur.trim());
-        cur = '';
-      } else {
-        cur += ch;
-      }
+        out.push(cur.trim()); cur = '';
+      } else cur += ch;
     }
     out.push(cur.trim());
     return out;
   }
 
   function ingestRows(rows, res, sourceLabel) {
-    if (rows.length < 2) return res;
-    const headers = rows[0].map((h) => cleanText(h).toLowerCase());
+    // Auto-find header row (Tally Excel exports often have 3–6 title rows above "Particulars"!)
+    let headerIdx = 0;
+    for (let i = 0; i < Math.min(12, rows.length); i++) {
+      const joined = rows[i].map((c) => cleanText(c).toLowerCase()).join(' ');
+      if (/particulars|party|ledger|stock item|vch no|debit|credit|pending/.test(joined)) {
+        headerIdx = i; break;
+      }
+    }
+    if (rows.length <= headerIdx + 1) return res;
+    const headers = rows[headerIdx].map((h) => cleanText(h).toLowerCase());
     const idx = (patterns) => headers.findIndex((h) => patterns.some((p) => h.includes(p)));
 
     const iName = idx(['party', 'ledger', 'dealer', 'particulars', 'name']);
     const iItem = idx(['stock item', 'item', 'product', 'sku']);
-    const iQty = idx(['qty', 'quantity', 'closing balance', 'stock']);
+    const iQty = idx(['qty', 'quantity', 'stock']);
     const iRate = idx(['rate', 'price', 'mrp']);
-    const iAmt = idx(['amount', 'pending', 'due', 'balance', 'total']);
-    const iVch = idx(['vch no', 'voucher', 'invoice', 'bill no']);
+    const iDebit = idx(['debit']);
+    const iCredit = idx(['credit']);
+    const iAmt = idx(['closing', 'amount', 'pending', 'due', 'balance', 'total']);
+    const iVch = idx(['vch no', 'voucher', 'invoice', 'bill no', 'ref no']);
     const iDate = idx(['date']);
     const iType = idx(['vch type', 'voucher type', 'type']);
     const iCity = idx(['city', 'place', 'state', 'area']);
@@ -374,50 +449,40 @@ window.TallyParser = (function () {
     const iGodown = idx(['godown', 'warehouse']);
     const iUnit = idx(['unit', 'uom']);
 
-    for (let r = 1; r < rows.length; r++) {
+    for (let r = headerIdx + 1; r < rows.length; r++) {
       const row = rows[r];
       if (!row || row.every((c) => !cleanText(c))) continue;
       const get = (i) => (i >= 0 && row[i] != null ? cleanText(row[i]) : '');
+      const party = get(iName);
+      if (/^(grand total|total|closing balance|opening balance)$/i.test(party)) continue;
 
       if (iVch >= 0 && get(iVch)) {
         res.vouchers.push({
-          voucherNo: get(iVch),
-          type: get(iType) || 'Sales',
-          date: formatTallyDate(get(iDate)),
-          party: get(iName) || 'Cash / Counter',
-          amount: Math.abs(parseTallyNumber(get(iAmt))),
-          items: [],
-          narration: '',
-          source: sourceLabel
+          voucherNo: get(iVch), type: get(iType) || 'Sales',
+          date: formatTallyDate(get(iDate)), party: party || 'Cash / Counter',
+          amount: Math.abs(parseTallyNumber(get(iAmt) || get(iDebit) || get(iCredit))),
+          items: [], narration: '', source: sourceLabel
         });
       } else if (iItem >= 0 && get(iItem) && (iRate >= 0 || iGodown >= 0 || iUnit >= 0)) {
         const q = parseTallyQty(get(iQty));
         res.stockItems.push({
-          name: get(iItem),
-          category: 'Electrical Goods',
-          qty: q.qty,
-          unit: get(iUnit) || q.unit,
-          rate: Math.abs(parseTallyNumber(get(iRate))),
-          reorderLevel: 20,
-          hsn: '8536',
-          godown: get(iGodown) || 'Main Godown',
-          batches: [],
-          source: sourceLabel
+          name: get(iItem), category: 'Electrical Goods', qty: q.qty,
+          unit: get(iUnit) || q.unit, rate: Math.abs(parseTallyNumber(get(iRate))),
+          reorderLevel: 20, hsn: '8536', godown: get(iGodown) || 'Main Godown',
+          batches: [], source: sourceLabel
         });
-      } else if (iName >= 0 && get(iName)) {
+      } else if (party) {
+        const due = Math.abs(parseTallyNumber(get(iDebit) || get(iCredit) || get(iAmt) || get(iQty)));
         res.ledgers.push({
-          name: get(iName),
-          parent: 'Sundry Debtors',
-          due: Math.abs(parseTallyNumber(get(iAmt) || get(iQty))),
-          creditDays: 30,
-          phone: get(iPhone),
-          gstin: '',
-          city: get(iCity) || 'Karnataka',
+          name: party, parent: 'Sundry Debtors', due,
+          openingBalance: 0, closingBalance: -due,
+          creditDays: 30, overdueDays: 0,
+          phone: get(iPhone), gstin: '', city: get(iCity) || 'Karnataka',
           source: sourceLabel
         });
       }
     }
-    res.rawCount = res.ledgers.length + res.stockItems.length + res.vouchers.length;
+    res.rawCount = res.ledgers.length + res.bills.length + res.stockItems.length + res.vouchers.length;
     return res;
   }
 
@@ -426,34 +491,48 @@ window.TallyParser = (function () {
     const lines = sanitizeRaw(content).split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (!lines.length) return res;
     const delimiter = lines[0].includes('\t') ? '\t' : ',';
-    const rows = lines.map((l) => parseCSVLine(l, delimiter));
-    return ingestRows(rows, res, 'Tally CSV/Excel');
+    return ingestRows(lines.map((l) => parseCSVLine(l, delimiter)), res, 'Tally CSV/Excel');
   }
 
   function parseSpreadsheetXML(content, fileName) {
     const res = emptyResult('Tally Excel XML (.xls)', fileName);
     const doc = new DOMParser().parseFromString(sanitizeTallyXML(content), 'text/xml');
-    const rowNodes = doc.getElementsByTagName('Row');
-    const rows = [];
-    for (let i = 0; i < rowNodes.length; i++) {
-      const cells = rowNodes[i].getElementsByTagName('Data');
-      const r = [];
-      for (let j = 0; j < cells.length; j++) r.push(cleanText(cells[j].textContent));
-      if (r.length) rows.push(r);
-    }
+    const rows = [...doc.getElementsByTagName('Row')]
+      .map((rn) => [...rn.getElementsByTagName('Data')].map((d) => cleanText(d.textContent)))
+      .filter((r) => r.length);
     return ingestRows(rows, res, 'Tally Excel XML');
   }
 
   function parseHtmlXls(content, fileName) {
     const res = emptyResult('Tally Excel HTML (.xls)', fileName);
     const doc = new DOMParser().parseFromString(sanitizeRaw(content), 'text/html');
-    const trs = doc.querySelectorAll('table tr');
-    const rows = [];
-    trs.forEach((tr) => {
-      const cells = [...tr.querySelectorAll('th, td')].map((td) => cleanText(td.textContent));
-      if (cells.length) rows.push(cells);
-    });
+    const rows = [...doc.querySelectorAll('table tr')]
+      .map((tr) => [...tr.querySelectorAll('th, td')].map((td) => cleanText(td.textContent)))
+      .filter((r) => r.length);
     return ingestRows(rows, res, 'Tally Excel HTML');
+  }
+
+  /**
+   * Parses binary Excel (.xlsx / .xls) using SheetJS if loaded on window.XLSX,
+   * otherwise falls back cleanly to text/XML/CSV parsing.
+   */
+  function parseArrayBuffer(arrayBuffer, fileName = '') {
+    const lower = (fileName || '').toLowerCase();
+    if ((lower.endsWith('.xlsx') || lower.endsWith('.xls')) && window.XLSX) {
+      try {
+        const wb = window.XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+        const sheetName = wb.SheetNames[0];
+        const sheet = wb.Sheets[sheetName];
+        const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const res = emptyResult('Tally Prime Excel (.xlsx)', fileName);
+        return ingestRows(rows, res, 'Tally Excel .xlsx');
+      } catch (err) {
+        const res = emptyResult('Tally Prime Excel (.xlsx)', fileName);
+        res.warnings.push(`Excel parse error: ${err.message}`);
+        return res;
+      }
+    }
+    return parse(decodeBuffer(arrayBuffer), fileName);
   }
 
   function parse(content, fileName) {
@@ -479,7 +558,6 @@ window.TallyParser = (function () {
           <STATENAME>Karnataka</STATENAME>
         </LEDGER>
       </TALLYMESSAGE>`).join('');
-
     const stockMsgs = (state.products || []).map((p) => `
       <TALLYMESSAGE xmlns:UDF="TallyUDF">
         <STOCKITEM NAME="${esc(p.name)}" ACTION="Alter">
@@ -492,22 +570,8 @@ window.TallyParser = (function () {
           <HSNDETAILS.LIST><HSNCODE>${esc(p.hsn)}</HSNCODE></HSNDETAILS.LIST>
         </STOCKITEM>
       </TALLYMESSAGE>`).join('');
-
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<ENVELOPE>
-  <HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER>
-  <BODY>
-    <IMPORTDATA>
-      <REQUESTDESC>
-        <REPORTNAME>All Masters</REPORTNAME>
-        <STATICVARIABLES><SVCURRENTCOMPANY>V-CONTROL (NM)</SVCURRENTCOMPANY></STATICVARIABLES>
-      </REQUESTDESC>
-      <REQUESTDATA>${ledgerMsgs}${stockMsgs}
-      </REQUESTDATA>
-    </IMPORTDATA>
-  </BODY>
-</ENVELOPE>`;
+    return `<?xml version="1.0" encoding="UTF-8"?><ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>All Masters</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>V-CONTROL (NM)</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA>${ledgerMsgs}${stockMsgs}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
   }
 
-  return { parse, decodeBuffer, sanitizeTallyXML, parseTallyNumber, exportToTallyXML, detectFormat };
+  return { parse, parseArrayBuffer, decodeBuffer, sanitizeTallyXML, parseTallyNumber, exportToTallyXML, detectFormat };
 })();
