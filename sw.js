@@ -6,6 +6,8 @@ const ASSETS = [
   './css/styles.css',
   './js/tally-parser.js',
   './js/supabase-client.js',
+  './js/india-places.js',
+  './js/voice-coach.js',
   './js/data.js',
   './js/app.js'
 ];
