@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ENVELOPE>
+  <HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER>
+  <BODY>
+    <IMPORTDATA>
+      <REQUESTDESC><REPORTNAME>All Masters</REPORTNAME></REQUESTDESC>
+      <REQUESTDATA>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <LEDGER NAME="Kaveri Hardware &amp; Electricals" ACTION="Create">
+            <PARENT>Sundry Debtors</PARENT>
+            <OPENINGBALANCE>-145000.00</OPENINGBALANCE>
+            <CLOSINGBALANCE>-145000.00</CLOSINGBALANCE>
+            <BILLCREDITPERIOD>30 Days</BILLCREDITPERIOD>
+            <LEDGERMOBILE>9845099812</LEDGERMOBILE>
+            <PARTYGSTIN>29AAFCK1209M1Z6</PARTYGSTIN>
+            <STATENAME>Karnataka</STATENAME>
+          </LEDGER>
+        </TALLYMESSAGE>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <STOCKITEM NAME="V-CONTROL 63A TPN Isolator" ACTION="Create">
+            <PARENT>Switchgear</PARENT>
+            <BASEUNITS>Nos</BASEUNITS>
+            <CLOSINGBALANCE>85 Nos</CLOSINGBALANCE>
+            <CLOSINGRATE>920.00/Nos</CLOSINGRATE>
+            <REORDERBASE>25 Nos</REORDERBASE>
+            <HSNDETAILS.LIST><HSNCODE>853650</HSNCODE></HSNDETAILS.LIST>
+          </STOCKITEM>
+        </TALLYMESSAGE>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <VOUCHER VCHTYPE="Sales" ACTION="Create">
+            <DATE>20261227</DATE>
+            <VOUCHERNUMBER>VC-26-109</VOUCHERNUMBER>
+            <PARTYLEDGERNAME>Kaveri Hardware &amp; Electricals</PARTYLEDGERNAME>
+            <NARRATION>Dispatched via VRL Mysuru</NARRATION>
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Kaveri Hardware &amp; Electricals</LEDGERNAME>
+              <AMOUNT>-27600.00</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>
+          </VOUCHER>
+        </TALLYMESSAGE>
+      </REQUESTDATA>
+    </IMPORTDATA>
+  </BODY>
+</ENVELOPE>

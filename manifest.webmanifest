@@ -1,0 +1,24 @@
+{
+  "id": "/v-control-nm/?source=pwa",
+  "name": "V-CONTROL (NM)",
+  "short_name": "V-CONTROL NM",
+  "description": "Standalone Tally-Prime-native distribution management PWA for V-CONTROL (NM) — dealers, 5-stage orders, godown stock, WhatsApp inbox, Kannada daily briefings, and employee TA/DA/BA.",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#0A0D12",
+  "theme_color": "#0A0D12",
+  "categories": ["business", "productivity", "finance"],
+  "icons": [
+    { "src": "./assets/V-CONTROL_App_Icon_192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/V-CONTROL_App_Icon_512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Dashboard", "short_name": "Dashboard", "url": "./index.html#dashboard" },
+    { "name": "Tally Exchange", "short_name": "Tally", "url": "./index.html#tally" },
+    { "name": "Orders", "short_name": "Orders", "url": "./index.html#orders" }
+  ]
+}

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>V-CONTROL (NM) — Connect to Control</title>
+  <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA with Tally Prime XML/JSON/Excel import, 5-stage order tracking, godown stock, WhatsApp inbox, Kannada voice briefings, and employee TA/DA/BA." />
+  <meta name="theme-color" content="#0A0D12" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/V-CONTROL_Favicon_32x32.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="brand" style="flex-direction:column;align-items:flex-start;gap:4px;">
+        <img src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:184px;height:auto;display:block;" />
+        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM</span>
+      </div>
+      <div id="navContainer"></div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h2 id="pageTitle">Executive Dashboard</h2>
+          <small id="pageSubtitle">Live operational overview & daily decision triage</small>
+        </div>
+        <div class="topbar-controls">
+          <span class="sync-pill" id="syncPill" title="Live cross-device sync every 30s">
+            <span class="sync-dot"></span>
+            <span id="syncLabel">Synced · 30s</span>
+          </span>
+          <button class="btn btn-sm" id="syncNowBtn" type="button">Sync Now</button>
+          <select id="roleSelect" aria-label="Active user role"></select>
+        </div>
+      </header>
+
+      <main class="content" id="viewRoot"></main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/tally-parser.js"></script>
+  <script src="./js/supabase-client.js"></script>
+  <script src="./js/data.js"></script>
+  <script src="./js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>

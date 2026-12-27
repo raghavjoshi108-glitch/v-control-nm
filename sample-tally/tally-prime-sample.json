@@ -1,0 +1,11 @@
+{
+  "ledgers": [
+    { "name": "Nandi Switchgear Mart", "parent": "Sundry Debtors", "closingBalance": -92500, "creditDays": 30, "phone": "9880012345", "gstin": "29AABCN4421R1Z2", "city": "Tumakuru" }
+  ],
+  "stockItems": [
+    { "stockItemName": "100A MCCB 3-Pole 25kA", "parent": "Switchgear", "baseUnits": "Nos", "closingBalance": "42 Nos", "closingRate": "3450.00", "reorderLevel": 15, "hsn": "853620", "godown": "Main Godown - Peenya" }
+  ],
+  "vouchers": [
+    { "voucherNumber": "VC-26-112", "vchType": "Sales", "date": "20261227", "party": "Nandi Switchgear Mart", "amount": 34500 }
+  ]
+}
