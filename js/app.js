@@ -352,14 +352,16 @@
   }
 
   function renderTally() {
-    const parsedHtml = lastParsedTally ? `<div class="card" style="margin-top:12px;border-color:var(--primary);">
+    const parsedHtml = lastParsedTally ? `<div class="card" style="margin-top:12px;border-color:${lastParsedTally.rawCount > 0 ? 'var(--primary)' : 'var(--warn)'};">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div><strong>${esc(lastParsedTally.format)}</strong> · ${lastParsedTally.ledgers.length} ledgers, ${lastParsedTally.bills?.length || 0} bills, ${lastParsedTally.stockItems.length} stock items, ${lastParsedTally.vouchers.length} vouchers</div>
-        <button class="btn btn-primary btn-sm" id="mergeTallyBtn" type="button">Merge Into V-CONTROL</button>
+        <div><strong>${esc(lastParsedTally.format)}</strong> · <span class="mono">${esc(lastParsedTally.fileName)}</span> ${lastParsedTally.fileSize ? `(${(lastParsedTally.fileSize / 1024).toFixed(1)} KB)` : ''}<br/>
+        ${lastParsedTally.ledgers.length} ledgers, ${lastParsedTally.bills?.length || 0} bills, ${lastParsedTally.stockItems.length} stock items, ${lastParsedTally.vouchers.length} vouchers</div>
+        ${lastParsedTally.rawCount > 0 ? '<button class="btn btn-primary btn-sm" id="mergeTallyBtn" type="button">Merge Into V-CONTROL</button>' : ''}
       </div>
-      ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Note: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
+      ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
+      ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
     </div>` : '';
-    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub (v3 — Real Reports)</h3><small style="color:var(--text-muted)">Supports Master.xml, GrpBills.xml, GrpSum.xml, GrpSum.json, GrpSum.xlsx, CSV/TSV</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
+    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.1.0</span></h3><small style="color:var(--text-muted)">Supports Master.xml, GrpBills.xml, GrpSum.xml, GrpSum.json, GrpSum.xlsx, CSV/TSV</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
       <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" accept=".xml,.json,.xlsx,.xls,.csv,.tsv,.txt" style="display:none;"/><strong>Drop or Click to Upload Tally Prime File (.xml, .json, .xlsx, .xls, .csv)</strong></label>
       <textarea id="tallyPasteArea" rows="4" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
       <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>`;
@@ -442,10 +444,24 @@
     root.querySelector('#tallyFileInput')?.addEventListener('change', (e) => {
       const f = e.target.files[0]; if (!f) return;
       const reader = new FileReader();
+      reader.onerror = () => {
+        toast('Could not read file: ' + (reader.error?.message || 'Permission/read error'));
+      };
       reader.onload = () => {
-        lastParsedTally = window.TallyParser.parseArrayBuffer(reader.result, f.name);
-        renderAll();
-        toast(`Parsed ${lastParsedTally.rawCount} records from ${f.name}`);
+        try {
+          lastParsedTally = window.TallyParser.parseArrayBuffer(reader.result, f.name);
+          lastParsedTally.fileSize = f.size;
+          if (lastParsedTally.rawCount === 0) {
+            const sample = window.TallyParser.decodeBuffer(reader.result).slice(0, 260);
+            lastParsedTally.rawPreview = sample || '(empty file)';
+          }
+          renderAll();
+          toast(lastParsedTally.rawCount > 0
+            ? `Parsed ${lastParsedTally.rawCount} records from ${f.name}`
+            : `Read ${f.name} (0 records matched — see snippet)`);
+        } catch (err) {
+          toast('Parse failed: ' + err.message);
+        }
       };
       reader.readAsArrayBuffer(f);
     });
