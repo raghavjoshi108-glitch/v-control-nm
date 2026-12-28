@@ -361,8 +361,8 @@
       ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
       ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
     </div>` : '';
-    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.1.0</span></h3><small style="color:var(--text-muted)">Supports Master.xml, GrpBills.xml, GrpSum.xml, GrpSum.json, GrpSum.xlsx, CSV/TSV</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
-      <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" accept=".xml,.json,.xlsx,.xls,.csv,.tsv,.txt" style="display:none;"/><strong>Drop or Click to Upload Tally Prime File (.xml, .json, .xlsx, .xls, .csv)</strong></label>
+    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.1.1</span></h3><small style="color:var(--text-muted)">Supports Master.xml, GrpBills.xml, GrpSum.xml, GrpSum.json, GrpSum.xlsx, .xls, CSV/TSV</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
+      <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">All file types enabled for Android / Drive picker (.xml, .json, .xlsx, .xls, .csv)</small></label>
       <textarea id="tallyPasteArea" rows="4" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
       <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>`;
   }
@@ -441,29 +441,32 @@
     root.querySelectorAll('[data-restock]').forEach((b) => b.onclick = () => { state.products[Number(b.dataset.restock)].stock += 50; saveState(); renderAll(); toast('Restocked +50'); });
     root.querySelectorAll('[data-wa-select]').forEach((b) => b.onclick = () => { activeChatId = b.dataset.waSelect; const c = state.whatsappChats.find((x) => x.id === activeChatId); if (c) c.unread = 0; saveState(); renderAll(); });
     root.querySelector('#waSendForm')?.addEventListener('submit', (e) => { e.preventDefault(); const v = root.querySelector('#waInput').value.trim(); if (!v) return; state.whatsappChats.find((x) => x.id === activeChatId).messages.push({ from: 'us', text: v, time: 'Now', receipt: 'delivered' }); saveState(); renderAll(); });
-    root.querySelector('#tallyFileInput')?.addEventListener('change', (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      const reader = new FileReader();
-      reader.onerror = () => {
-        toast('Could not read file: ' + (reader.error?.message || 'Permission/read error'));
-      };
-      reader.onload = () => {
+    root.querySelector('#tallyFileInput')?.addEventListener('change', async (e) => {
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      const combined = { format: 'Tally Prime Batch', fileName: files.map((f) => f.name).join(', '), fileSize: files.reduce((s, f) => s + f.size, 0), ledgers: [], bills: [], stockItems: [], vouchers: [], warnings: [], rawCount: 0, rawPreview: '' };
+      for (const f of files) {
         try {
-          lastParsedTally = window.TallyParser.parseArrayBuffer(reader.result, f.name);
-          lastParsedTally.fileSize = f.size;
-          if (lastParsedTally.rawCount === 0) {
-            const sample = window.TallyParser.decodeBuffer(reader.result).slice(0, 260);
-            lastParsedTally.rawPreview = sample || '(empty file)';
+          const buf = await f.arrayBuffer();
+          const res = window.TallyParser.parseArrayBuffer(buf, f.name);
+          if (files.length === 1) combined.format = res.format;
+          combined.ledgers.push(...(res.ledgers || []));
+          combined.bills.push(...(res.bills || []));
+          combined.stockItems.push(...(res.stockItems || []));
+          combined.vouchers.push(...(res.vouchers || []));
+          combined.warnings.push(...(res.warnings || []).map((w) => `${f.name}: ${w}`));
+          if (res.rawCount === 0 && !combined.rawPreview) {
+            combined.rawPreview = `${f.name}: ` + (window.TallyParser.decodeBuffer(buf).slice(0, 260) || '(empty file)');
           }
-          renderAll();
-          toast(lastParsedTally.rawCount > 0
-            ? `Parsed ${lastParsedTally.rawCount} records from ${f.name}`
-            : `Read ${f.name} (0 records matched — see snippet)`);
         } catch (err) {
-          toast('Parse failed: ' + err.message);
+          combined.warnings.push(`${f.name}: ${err.message}`);
         }
-      };
-      reader.readAsArrayBuffer(f);
+      }
+      combined.rawCount = combined.ledgers.length + combined.bills.length + combined.stockItems.length + combined.vouchers.length;
+      lastParsedTally = combined;
+      e.target.value = '';
+      renderAll();
+      toast(combined.rawCount > 0 ? `Parsed ${combined.rawCount} records from ${files.length} file(s)` : `Read ${files.length} file(s) — 0 records matched`);
     });
     root.querySelector('#parsePastedBtn')?.addEventListener('click', () => { lastParsedTally = window.TallyParser.parse(root.querySelector('#tallyPasteArea').value, 'pasted'); renderAll(); });
     root.querySelector('#mergeTallyBtn')?.addEventListener('click', async () => {
