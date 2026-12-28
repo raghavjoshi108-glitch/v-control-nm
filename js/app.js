@@ -214,24 +214,38 @@
     const subtotal = draftOrderLines.reduce((s, l) => { const p = state.products.find((x) => x.sku === l.sku); return s + (p ? p.price * (Number(l.qty) || 0) : 0); }, 0);
     const gst = Math.round(subtotal * 0.18), total = subtotal + gst;
     const dealersForSelect = activeRoleId === 'sales' ? state.dealers.filter((d) => d.assignedEmployee === currentRole().name) : state.dealers;
+    const pq = orderProductQuery.trim().toLowerCase();
+    const filteredProducts = pq
+      ? state.products.filter((p) => p.name.toLowerCase().includes(pq) || (p.sku || '').toLowerCase().includes(pq) || (p.hsn || '').toLowerCase().includes(pq))
+      : state.products;
+
     return `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-          <div><h3 style="margin:0;font-size:15px;">Dealer Order Form</h3><small style="color:var(--text-muted)">Existing or New Dealer (GSTIN) · Print/PDF · WhatsApp</small></div>
-          <div style="display:flex;gap:6px;">
+          <div><h3 style="margin:0;font-size:15px;">Dealer Order Form</h3><small style="color:var(--text-muted)">Existing or New Dealer (GSTIN) · Print/PDF &amp; WhatsApp File (${orderFormat})</small></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-sm ${!draftIsNewDealer ? 'btn-primary' : ''}" id="toggleExisting" type="button">Existing Dealer</button>
             <button class="btn btn-sm ${draftIsNewDealer ? 'btn-primary' : ''}" id="toggleNewDealer" type="button">+ New Dealer (GSTIN)</button>
+            <span style="display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+              <button class="btn btn-sm ${orderFormat === 'A4' ? 'btn-primary' : ''}" id="fmtA4Btn" type="button" style="border:none;border-radius:0;">A4</button>
+              <button class="btn btn-sm ${orderFormat === 'A5' ? 'btn-primary' : ''}" id="fmtA5Btn" type="button" style="border:none;border-radius:0;">A5</button>
+            </span>
           </div>
         </div>
         <form id="orderForm" style="display:flex;flex-direction:column;gap:12px;">
           ${draftIsNewDealer ? `<div class="grid-4"><input name="newName" required placeholder="New Dealer Name"/><input name="newGstin" required placeholder="GSTIN"/><input name="newPhone" required placeholder="WhatsApp Mobile"/><input name="newPlace" required placeholder="Village / Taluk / PIN"/></div>` : `<select name="dealerId" style="max-width:460px;">${dealersForSelect.map((d) => `<option value="${d.id}">${esc(d.name)} — ${esc(d.city)} (${esc(d.gstin)})</option>`).join('')}</select>`}
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input id="orderProdSearch" value="${esc(orderProductQuery)}" placeholder="🔍 Search product by name, SKU, or HSN..." style="flex:1;min-width:220px;" />
+            <small class="mono" style="color:var(--text-muted);">${filteredProducts.length}/${state.products.length} products</small>
+          </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${draftOrderLines.map((ln, idx) => {
               const prod = state.products.find((x) => x.sku === ln.sku) || state.products[0];
+              const optionsList = filteredProducts.some((p) => p.sku === ln.sku) ? filteredProducts : (prod ? [prod, ...filteredProducts] : filteredProducts);
               return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <select data-ln-sku="${idx}" style="flex:1;min-width:220px;">${state.products.map((p) => `<option value="${p.sku}" ${p.sku === ln.sku ? 'selected' : ''} ${p.stock === 0 ? 'disabled' : ''}>${esc(p.name)} — ${inr(p.price)} (${p.stock === 0 ? 'OUT OF STOCK' : p.stock + ' ' + p.unit})</option>`).join('')}</select>
+                <select data-ln-sku="${idx}" style="flex:1;min-width:220px;">${optionsList.map((p) => `<option value="${p.sku}" ${p.sku === ln.sku ? 'selected' : ''} ${p.stock === 0 ? 'disabled' : ''}>${esc(p.name)} — ${inr(p.price)} (${p.stock === 0 ? 'OUT OF STOCK' : p.stock + ' ' + p.unit})</option>`).join('')}</select>
                 <input data-ln-qty="${idx}" type="number" min="1" value="${ln.qty}" style="width:90px;"/>
-                <span class="mono" style="min-width:85px;text-align:right;font-weight:700;">${inr(prod.price * ln.qty)}</span>
+                <span class="mono" style="min-width:85px;text-align:right;font-weight:700;">${inr((prod?.price || 0) * ln.qty)}</span>
                 <button class="btn btn-sm" type="button" data-ln-del="${idx}">✕</button>
               </div>`;
             }).join('')}
@@ -241,8 +255,8 @@
             <div class="mono" style="display:flex;gap:14px;flex-wrap:wrap;"><span>Subtotal: <strong>${inr(subtotal)}</strong></span><span>GST (18%): <strong>${inr(gst)}</strong></span><span style="color:#F2A900;">Total: <strong>${inr(total)}</strong></span></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" type="submit">Submit for Approval</button>
-              <button class="btn btn-sm" type="button" id="printPdfBtn">🖨 Print / PDF</button>
-              <button class="btn btn-sm" type="button" id="waOrderBtn" style="background:#00B87C;color:#05140E;border-color:#00B87C;font-weight:700;">WhatsApp Order</button>
+              <button class="btn btn-sm" type="button" id="printPdfBtn">🖨 Print PDF (${orderFormat})</button>
+              <button class="btn btn-sm" type="button" id="waOrderBtn" style="background:#00B87C;color:#05140E;border-color:#00B87C;font-weight:700;">WhatsApp ${orderFormat} PDF</button>
             </div>
           </div>
         </form>
@@ -251,16 +265,25 @@
 
   function renderOrders() {
     const stages = state.orderStages;
-    return `<div class="card"><h3 style="margin:0 0 12px;font-size:15px;">Five-Stage Order Pipeline</h3>
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:15px;">Five-Stage Order Pipeline</h3>
+        <span style="display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+          <button class="btn btn-sm ${orderFormat === 'A4' ? 'btn-primary' : ''}" id="ordFmtA4" type="button" style="border:none;border-radius:0;">A4</button>
+          <button class="btn btn-sm ${orderFormat === 'A5' ? 'btn-primary' : ''}" id="ordFmtA5" type="button" style="border:none;border-radius:0;">A5</button>
+        </span>
+      </div>
       ${state.orders.map((o, idx) => {
         const sIdx = stages.indexOf(o.stage);
         return `<div class="triage-row" style="margin-bottom:10px;flex-direction:column;align-items:stretch;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div><span class="mono" style="color:#F2A900;font-weight:700;">${esc(o.id)}</span> · <strong>${esc(o.dealer)}</strong> ${o.isNewDealer ? '<span class="badge b-warn">NEW DEALER</span>' : ''}</div>
-            <div style="display:flex;gap:8px;align-items:center;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <span class="mono" style="font-weight:700;">${inr(o.amount)}</span>
-              ${o.status !== 'Approved' && activeRoleId === 'owner' ? `<button class="btn btn-primary btn-sm" data-approve-ord="${idx}" type="button">Approve Order</button>` : `<span class="badge ${o.status === 'Approved' ? 'b-ok' : 'b-warn'}">${esc(o.status)}</span>`}
-              ${sIdx < 4 ? `<button class="btn btn-sm" data-advance-order="${idx}" type="button">Next Stage →</button>` : ''}
+              <button class="btn btn-sm" data-pdf-ord="${idx}" type="button">🖨 ${orderFormat}</button>
+              <button class="btn btn-sm" data-wapdf-ord="${idx}" type="button" style="background:rgba(0,184,124,0.16);color:#00B87C;border-color:rgba(0,184,124,0.4);">WA PDF</button>
+              ${o.status !== 'Approved' && activeRoleId === 'owner' ? `<button class="btn btn-primary btn-sm" data-approve-ord="${idx}" type="button">Approve</button>` : `<span class="badge ${o.status === 'Approved' ? 'b-ok' : 'b-warn'}">${esc(o.status)}</span>`}
+              ${sIdx < 4 ? `<button class="btn btn-sm" data-advance-order="${idx}" type="button">Next →</button>` : ''}
             </div>
           </div>
           <div class="stage-bar" style="margin-top:8px;">${stages.map((_, i) => `<span class="stage-dot ${i <= sIdx ? 'done' : ''}"></span>`).join('')}</div>
@@ -416,9 +439,13 @@
             <button class="btn btn-sm" id="resetAuditBtn" type="button">Clear Counts</button>
           </div>
         </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+          <input id="stockProdSearch" value="${esc(stockSearchQuery)}" placeholder="🔍 Search product by name, SKU, HSN, or godown..." style="flex:1;min-width:220px;" />
+          <small class="mono" style="color:var(--text-muted);">${state.products.filter((p) => !stockSearchQuery.trim() || `${p.name} ${p.sku} ${p.hsn} ${p.godown}`.toLowerCase().includes(stockSearchQuery.trim().toLowerCase())).length}/${state.products.length} shown</small>
+        </div>
         <div class="table-wrap"><table>
           <thead><tr><th>SKU / Product</th><th>Godown</th><th>Tally Qty</th><th>Physical Count</th><th>Variance</th><th>Audit Status</th><th>Action</th></tr></thead>
-          <tbody>${state.products.map((p, i) => {
+          <tbody>${state.products.map((p, i) => ({ p, i })).filter(({ p }) => !stockSearchQuery.trim() || `${p.name} ${p.sku} ${p.hsn} ${p.godown}`.toLowerCase().includes(stockSearchQuery.trim().toLowerCase())).map(({ p, i }) => {
             const hasPhys = p.physicalQty != null && p.physicalQty !== '';
             const diff = hasPhys ? Number(p.physicalQty) - Number(p.stock) : null;
             const status = !hasPhys ? 'Pending' : diff === 0 ? 'Matched' : 'Recheck in Tally';
@@ -502,7 +529,54 @@
   }
 
   function renderTeam() {
-    return `<div class="card"><h3 style="margin:0 0 12px;font-size:15px;">🔒 Team Permissions &amp; Masked PINs (Owner Only)</h3>${state.roles.map((r) => `<div class="triage-row" style="margin-bottom:8px;"><div><strong>${esc(r.name)}</strong> · ${esc(r.label)}</div><div class="mono">${revealedPins[r.id] ? esc(r.pin) : '••••'} <button class="btn btn-sm" data-toggle-pin="${r.id}" type="button">${revealedPins[r.id] ? 'Mask' : 'Reveal'}</button></div></div>`).join('')}</div>`;
+    return `<div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="card" style="border-left:3px solid #F2A900;">
+        <h3 style="margin:0 0 6px;font-size:15px;">Assign Employee Account (User ID &amp; Password)</h3>
+        <small style="color:var(--text-muted);display:block;margin-bottom:12px;">Create login credentials for your field staff, accounts, or godown manager. They can sign in via the top-right <strong>Login</strong> button.</small>
+        <form id="createStaffForm" class="grid-4">
+          <input name="name" required placeholder="Employee Name (e.g. Anand K)" />
+          <input name="userId" required placeholder="User ID / Email (e.g. anand@nm)" />
+          <input name="password" required placeholder="Password (min 4 chars)" minlength="4" />
+          <select name="role">
+            <option value="sales">Field Sales Executive</option>
+            <option value="accounts">Accounts Desk</option>
+            <option value="store">Godown Manager</option>
+          </select>
+          <button class="btn btn-primary" type="submit">+ Create Staff Login</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 12px;font-size:15px;">🔒 Staff Accounts &amp; Credentials (Owner Only)</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Name</th><th>Role</th><th>User ID</th><th>Password / PIN</th><th>Actions</th></tr></thead>
+          <tbody>${state.roles.map((r, idx) => {
+            const passDisplay = r.password || r.pin || '••••';
+            const uidDisplay = r.userId || r.id;
+            return `<tr>
+              <td><strong>${esc(r.name)}</strong></td>
+              <td>${esc(r.label)}</td>
+              <td class="mono">${esc(uidDisplay)}</td>
+              <td class="mono">${revealedPins[r.id] ? esc(passDisplay) : '••••••'}</td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" data-toggle-pin="${esc(r.id)}" type="button">${revealedPins[r.id] ? 'Mask' : 'Reveal'}</button>
+                <button class="btn btn-sm" data-wa-cred="${idx}" type="button" style="background:rgba(0,184,124,0.16);color:#00B87C;border-color:rgba(0,184,124,0.4);">Share WA</button>
+                ${r.id !== 'owner' ? `<button class="btn btn-sm" data-del-staff="${idx}" type="button" style="color:var(--danger);">Delete</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>
+      </div>
+
+      <div class="card" style="border-left:3px solid #F43F5E;">
+        <h3 style="margin:0 0 6px;font-size:15px;color:#F43F5E;">Reset / Clear All App Data</h3>
+        <small style="color:var(--text-muted);display:block;margin-bottom:12px;">Use this to wipe demo/old local data before uploading fresh Tally Prime files.</small>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="clearBlankDataBtn" type="button" style="background:rgba(244,63,94,0.15);color:#F43F5E;border-color:rgba(244,63,94,0.45);font-weight:600;">🗑 Clear All Dealers, Stock &amp; Orders (Blank)</button>
+          <button class="btn btn-sm" id="resetDefaultDataBtn" type="button">↺ Reset to Default Sample Data</button>
+        </div>
+      </div>
+    </div>`;
   }
 
   function renderPlanner() {
@@ -518,22 +592,78 @@
     root.querySelectorAll('[data-ln-sku]').forEach((el) => el.onchange = () => { draftOrderLines[Number(el.dataset.lnSku)].sku = el.value; renderAll(); });
     root.querySelectorAll('[data-ln-qty]').forEach((el) => el.oninput = () => { draftOrderLines[Number(el.dataset.lnQty)].qty = Math.max(1, Number(el.value) || 1); });
     root.querySelectorAll('[data-ln-del]').forEach((el) => el.onclick = () => { if (draftOrderLines.length > 1) { draftOrderLines.splice(Number(el.dataset.lnDel), 1); renderAll(); } });
-    root.querySelector('#printPdfBtn')?.addEventListener('click', () => window.print());
+    function getDraftOrderObject() {
+      const form = root.querySelector('#orderForm');
+      const fd = form ? new FormData(form) : new FormData();
+      const lines = draftOrderLines.map((l) => {
+        const p = state.products.find((x) => x.sku === l.sku);
+        return { name: p ? p.name : l.sku, qty: Number(l.qty || 1), price: p ? Number(p.price || 0) : 0 };
+      });
+      if (draftIsNewDealer) {
+        return {
+          id: 'DRAFT', dealer: String(fd.get('newName') || 'New Dealer'),
+          gstin: String(fd.get('newGstin') || 'Pending'), phone: String(fd.get('newPhone') || ''),
+          place: String(fd.get('newPlace') || ''), isNewDealer: true,
+          lines, takenBy: currentRole().name, status: 'Draft', date: new Date().toISOString().slice(0, 10)
+        };
+      }
+      const d = state.dealers.find((x) => x.id === fd.get('dealerId')) || state.dealers[0];
+      return {
+        id: 'DRAFT', dealer: d ? d.name : 'Dealer', gstin: d ? d.gstin : 'Pending',
+        phone: d ? d.phone : '', place: d ? `${d.city || ''} ${d.pin || ''}`.trim() : '',
+        isNewDealer: false, lines, takenBy: currentRole().name, status: 'Draft', date: new Date().toISOString().slice(0, 10)
+      };
+    }
+
+    root.querySelector('#orderProdSearch')?.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart;
+      orderProductQuery = e.target.value;
+      renderAll();
+      const ni = document.getElementById('orderProdSearch');
+      if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch (_) {} }
+    });
+    root.querySelector('#stockProdSearch')?.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart;
+      stockSearchQuery = e.target.value;
+      renderAll();
+      const ni = document.getElementById('stockProdSearch');
+      if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch (_) {} }
+    });
+    root.querySelector('#fmtA4Btn')?.addEventListener('click', () => { orderFormat = 'A4'; renderAll(); });
+    root.querySelector('#fmtA5Btn')?.addEventListener('click', () => { orderFormat = 'A5'; renderAll(); });
+    root.querySelector('#ordFmtA4')?.addEventListener('click', () => { orderFormat = 'A4'; renderAll(); });
+    root.querySelector('#ordFmtA5')?.addEventListener('click', () => { orderFormat = 'A5'; renderAll(); });
+
+    root.querySelector('#printPdfBtn')?.addEventListener('click', () => {
+      window.OrderPDF.printOrder(getDraftOrderObject(), orderFormat);
+      toast(`Opened ${orderFormat} Print / Save PDF view.`);
+    });
     root.querySelector('#waOrderBtn')?.addEventListener('click', () => {
-      const lines = draftOrderLines.map((l) => { const p = state.products.find((x) => x.sku === l.sku); return { name: p.name, qty: l.qty, price: p.price }; });
-      const sub = lines.reduce((s, l) => s + l.qty * l.price, 0);
-      window.open('https://wa.me/?text=' + encodeURIComponent(buildOrderWA({ id: 'DRAFT', dealer: draftIsNewDealer ? 'New Dealer' : 'Selected Dealer', lines, amount: Math.round(sub * 1.18), status: 'Draft' })), '_blank');
+      window.OrderPDF.shareWhatsAppPDF(getDraftOrderObject(), orderFormat, toast);
+    });
+    root.querySelectorAll('[data-pdf-ord]').forEach((b) => b.onclick = () => {
+      const o = state.orders[Number(b.dataset.pdfOrd)];
+      window.OrderPDF.printOrder(o, orderFormat);
+    });
+    root.querySelectorAll('[data-wapdf-ord]').forEach((b) => b.onclick = () => {
+      const o = state.orders[Number(b.dataset.wapdfOrd)];
+      window.OrderPDF.shareWhatsAppPDF(o, orderFormat, toast);
     });
     root.querySelector('#orderForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const lines = draftOrderLines.map((l) => { const p = state.products.find((x) => x.sku === l.sku); return { name: p.name, qty: l.qty, price: p.price }; });
+      const lines = draftOrderLines.map((l) => { const p = state.products.find((x) => x.sku === l.sku); return { name: p ? p.name : l.sku, qty: Number(l.qty || 1), price: p ? Number(p.price || 0) : 0 }; });
       const amt = Math.round(lines.reduce((s, l) => s + l.qty * l.price, 0) * 1.18);
-      let dName = '', gstin = '', phone = '';
-      if (draftIsNewDealer) { dName = fd.get('newName'); gstin = fd.get('newGstin'); phone = fd.get('newPhone'); state.dealers.unshift({ id: 'D-' + (100 + state.dealers.length + 1), name: dName, city: fd.get('newPlace'), pin: '', phone, gstin, creditLimit: 300000, due: 0, overdueDays: 0, risk: 'Healthy', assignedEmployee: currentRole().name }); }
-      else { const d = state.dealers.find((x) => x.id === fd.get('dealerId')) || state.dealers[0]; dName = d.name; gstin = d.gstin; phone = d.phone; }
-      state.orders.unshift({ id: 'ORD-' + (2600 + state.orders.length + 1), dealer: dName, gstin, phone, isNewDealer: draftIsNewDealer, items: `${lines.length} line(s)`, lines, amount: amt, stage: 'Order Placed', status: 'Pending Approval', date: '2026-12-27' });
-      saveState(); activeView = 'orders'; renderAll(); toast('Order submitted for Owner approval!');
+      let dName = '', gstin = '', phone = '', place = '';
+      if (draftIsNewDealer) {
+        dName = fd.get('newName'); gstin = fd.get('newGstin'); phone = fd.get('newPhone'); place = fd.get('newPlace');
+        state.dealers.unshift({ id: 'D-' + (100 + state.dealers.length + 1), name: dName, city: place, pin: '', phone, gstin, creditLimit: 300000, due: 0, overdueDays: 0, risk: 'Healthy', assignedEmployee: currentRole().name });
+      } else {
+        const d = state.dealers.find((x) => x.id === fd.get('dealerId')) || state.dealers[0];
+        dName = d ? d.name : 'Dealer'; gstin = d ? d.gstin : ''; phone = d ? d.phone : ''; place = d ? `${d.city || ''} ${d.pin || ''}`.trim() : '';
+      }
+      state.orders.unshift({ id: 'ORD-' + (2600 + state.orders.length + 1), dealer: dName, gstin, phone, place, isNewDealer: draftIsNewDealer, items: `${lines.length} line(s)`, lines, amount: amt, takenBy: currentRole().name, stage: 'Order Placed', status: 'Pending Approval', date: new Date().toISOString().slice(0, 10) });
+      saveState(); activeView = 'orders'; renderAll(); toast('Order submitted! Tap PDF or WA PDF to share.');
     });
     root.querySelectorAll('[data-approve-ord]').forEach((b) => b.onclick = () => { state.orders[Number(b.dataset.approveOrd)].status = 'Approved'; saveState(); renderAll(); toast('Order approved!'); });
     root.querySelectorAll('[data-advance-order]').forEach((b) => b.onclick = () => { const o = state.orders[Number(b.dataset.advanceOrder)]; const k = state.orderStages.indexOf(o.stage); if (k < 4) { o.stage = state.orderStages[k + 1]; saveState(); renderAll(); toast(`${o.id} → ${o.stage}`); } });
@@ -674,6 +804,48 @@
     root.querySelector('#elecForm')?.addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); state.electricians.unshift({ id: 'E-' + (200 + state.electricians.length + 1), name: fd.get('name'), phone: fd.get('phone'), area: fd.get('place'), specialty: 'Wiring', addedBy: currentRole().name, status: 'Active' }); saveState(); renderAll(); toast('Electrician registered!'); });
     root.querySelectorAll('[data-resolve-tkt]').forEach((b) => b.onclick = () => { state.tickets[Number(b.dataset.resolveTkt)].status = 'Resolved'; saveState(); renderAll(); });
     root.querySelectorAll('[data-toggle-pin]').forEach((b) => b.onclick = () => { revealedPins[b.dataset.togglePin] = !revealedPins[b.dataset.togglePin]; renderAll(); });
+    root.querySelector('#createStaffForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const name = String(fd.get('name')).trim();
+      const userId = String(fd.get('userId')).trim();
+      const password = String(fd.get('password')).trim();
+      const roleKey = String(fd.get('role'));
+      const accessMap = {
+        sales: ['dashboard', 'orderform', 'orders', 'tours', 'voice', 'dealers', 'godown', 'service', 'electricians', 'planner'],
+        accounts: ['dashboard', 'orderform', 'orders', 'tours', 'dealers', 'whatsapp', 'tally', 'planner'],
+        store: ['orders', 'godown', 'service', 'tally']
+      };
+      const labelMap = { sales: 'Field Sales Exec', accounts: 'Accounts Desk', store: 'Godown Manager' };
+      const newId = 'staff_' + Date.now();
+      state.roles.push({ id: newId, userId, password, pin: password, roleKey, label: labelMap[roleKey] || 'Staff', name, access: accessMap[roleKey] || accessMap.sales });
+      if (roleKey === 'sales' && !state.employeesList.includes(name)) state.employeesList.push(name);
+      saveState(); renderAll(); toast(`Created account for ${name} (${userId})`);
+    });
+    root.querySelectorAll('[data-wa-cred]').forEach((b) => b.onclick = () => {
+      const r = state.roles[Number(b.dataset.waCred)];
+      const msg = `V-CONTROL (NM) App Login\nLink: https://raghavjoshi108-glitch.github.io/v-control-nm/\nName: ${r.name}\nRole: ${r.label}\nUser ID: ${r.userId || r.id}\nPassword: ${r.password || r.pin}`;
+      window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    });
+    root.querySelectorAll('[data-del-staff]').forEach((b) => b.onclick = () => {
+      const idx = Number(b.dataset.delStaff);
+      const r = state.roles[idx];
+      if (!r || r.id === 'owner') return;
+      if (!confirm(`Delete staff account "${r.name}"?`)) return;
+      state.roles.splice(idx, 1);
+      if (activeRoleId === r.id) activeRoleId = 'owner';
+      saveState(); renderAll(); toast(`Deleted ${r.name}`);
+    });
+    root.querySelector('#clearBlankDataBtn')?.addEventListener('click', () => {
+      if (!confirm('Clear ALL dealers, stock items, orders, tours, and electricians so the app is blank and ready for fresh Tally files?')) return;
+      state.dealers = []; state.products = []; state.orders = []; state.tours = []; state.electricians = []; state.tickets = []; state.triageItems = [];
+      saveState(); activeView = 'tally'; renderAll(); toast('All data cleared! Ready for fresh Tally import.');
+    });
+    root.querySelector('#resetDefaultDataBtn')?.addEventListener('click', () => {
+      if (!confirm('Reset the app back to fresh default sample data?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      window.location.reload();
+    });
   }
 
   function renderAll() {
@@ -686,7 +858,7 @@
   async function runCloudSync(manual = false) {
     const supa = window.VCONTROL_SUPABASE;
     if (!supa || !supa.getSession || !supa.getSession()) {
-      if (manual) toast('Local mode synced. Sign in via Cloud Sign In for multi-device sync.');
+      if (manual) toast('Local mode synced. Use Login for Supabase cloud sync.');
       return;
     }
     try {
@@ -696,7 +868,7 @@
           state.dealers = data.dealers.map((d) => ({
             id: d.id, name: d.tally_ledger_name, city: d.city || 'Karnataka', pin: '', phone: d.phone || '',
             gstin: d.gstin || '', creditLimit: Number(d.credit_limit || 300000), due: Number(d.due_amount || 0),
-            overdueDays: Number(d.overdue_days || 0), risk: d.risk_tier || 'Healthy', assignedEmployee: 'Rakesh Gowda'
+            overdueDays: Number(d.overdue_days || 0), risk: d.risk_tier || 'Healthy', assignedEmployee: state.employeesList[0] || 'Rakesh Gowda'
           }));
         }
         if (Array.isArray(data.stockItems) && data.stockItems.length) {
@@ -720,15 +892,26 @@
     const supa = window.VCONTROL_SUPABASE;
     if (!btn) return;
     const s = supa && supa.getSession ? supa.getSession() : null;
-    btn.textContent = s ? `Cloud: ${s.user?.email?.split('@')[0] || 'Signed In'} (Out)` : 'Cloud Sign In';
+    const localUser = localStorage.getItem('v_control_nm_local_user');
+    btn.textContent = s ? `Logout (${s.user?.email?.split('@')[0] || 'Cloud'})` : (localUser ? `Logout (${localUser})` : 'Login');
   }
 
   document.getElementById('cloudAuthBtn')?.addEventListener('click', async () => {
     const supa = window.VCONTROL_SUPABASE;
+    const localUser = localStorage.getItem('v_control_nm_local_user');
     if (supa && supa.getSession && supa.getSession()) {
       await supa.signOut();
+      localStorage.removeItem('v_control_nm_local_user');
       refreshCloudBtn();
-      toast('Signed out from cloud.');
+      toast('Logged out.');
+      return;
+    }
+    if (localUser) {
+      localStorage.removeItem('v_control_nm_local_user');
+      activeRoleId = 'owner';
+      refreshCloudBtn();
+      renderAll();
+      toast('Logged out.');
       return;
     }
     const modal = document.getElementById('cloudAuthModal');
@@ -740,16 +923,32 @@
   });
   document.getElementById('cloudAuthForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = document.getElementById('cloudEmail').value.trim();
+    const uid = document.getElementById('cloudEmail').value.trim();
     const pass = document.getElementById('cloudPass').value;
+    // 1) Check Owner-assigned local Employee User ID & Password
+    const matched = state.roles.find((r) =>
+      ((r.userId && r.userId.toLowerCase() === uid.toLowerCase()) || r.id.toLowerCase() === uid.toLowerCase()) &&
+      (r.password === pass || r.pin === pass)
+    );
+    if (matched) {
+      activeRoleId = matched.id;
+      localStorage.setItem('v_control_nm_local_user', matched.name);
+      if (!canAccess(activeView)) activeView = matched.access[0] || 'orders';
+      document.getElementById('cloudAuthModal').style.display = 'none';
+      refreshCloudBtn();
+      renderAll();
+      toast(`Logged in as ${matched.name} (${matched.label})`);
+      return;
+    }
+    // 2) Otherwise sign in via Supabase Cloud Auth
     try {
-      await window.VCONTROL_SUPABASE.signIn(email, pass);
+      await window.VCONTROL_SUPABASE.signIn(uid, pass);
       document.getElementById('cloudAuthModal').style.display = 'none';
       refreshCloudBtn();
       toast('Signed in to V-CONTROL (NM) cloud!');
       runCloudSync(true);
     } catch (err) {
-      toast('Sign-in failed: ' + err.message);
+      toast('Login failed: check User ID / Email & Password.');
     }
   });
 

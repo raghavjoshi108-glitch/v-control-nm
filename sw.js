@@ -1,15 +1,16 @@
-const CACHE_NAME = 'v-control-nm-v3.3.0';
+const CACHE_NAME = 'v-control-nm-v3.4.0';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/styles.css?v=3.3.0',
-  './js/tally-parser.js?v=3.3.0',
-  './js/supabase-client.js?v=3.3.0',
-  './js/india-places.js?v=3.3.0',
-  './js/voice-coach.js?v=3.3.0',
-  './js/data.js?v=3.3.0',
-  './js/app.js?v=3.3.0'
+  './css/styles.css?v=3.4.0',
+  './js/tally-parser.js?v=3.4.0',
+  './js/supabase-client.js?v=3.4.0',
+  './js/india-places.js?v=3.4.0',
+  './js/voice-coach.js?v=3.4.0',
+  './js/order-pdf.js?v=3.4.0',
+  './js/data.js?v=3.4.0',
+  './js/app.js?v=3.4.0'
 ];
 
 self.addEventListener('install', (event) => {
@@ -26,7 +27,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first strategy so GitHub Pages updates appear immediately (offline fallback to cache)
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
