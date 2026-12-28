@@ -352,16 +352,23 @@
   }
 
   function renderTally() {
+    const sampleRows = lastParsedTally && lastParsedTally.ledgers.length
+      ? `<div style="margin-top:10px;max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px;">
+          <div style="font-weight:700;margin-bottom:4px;color:#00B87C;">Preview (first ${Math.min(10, lastParsedTally.ledgers.length)} of ${lastParsedTally.ledgers.length} ledgers):</div>
+          ${lastParsedTally.ledgers.slice(0, 10).map((l) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);"><span>${esc(l.name)}</span><span class="mono">${inr(l.due)}</span></div>`).join('')}
+        </div>`
+      : '';
     const parsedHtml = lastParsedTally ? `<div class="card" style="margin-top:12px;border-color:${lastParsedTally.rawCount > 0 ? 'var(--primary)' : 'var(--warn)'};">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div><strong>${esc(lastParsedTally.format)}</strong> · <span class="mono">${esc(lastParsedTally.fileName)}</span> ${lastParsedTally.fileSize ? `(${(lastParsedTally.fileSize / 1024).toFixed(1)} KB)` : ''}<br/>
         ${lastParsedTally.ledgers.length} ledgers, ${lastParsedTally.bills?.length || 0} bills, ${lastParsedTally.stockItems.length} stock items, ${lastParsedTally.vouchers.length} vouchers</div>
-        ${lastParsedTally.rawCount > 0 ? '<button class="btn btn-primary btn-sm" id="mergeTallyBtn" type="button">Merge Into V-CONTROL</button>' : ''}
+        ${lastParsedTally.rawCount > 0 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="replaceTallyBtn" type="button">Replace Sample Data &amp; Load</button><button class="btn btn-sm" id="mergeTallyBtn" type="button">Merge With Existing</button></div>` : ''}
       </div>
+      ${sampleRows}
       ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
       ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
     </div>` : '';
-    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.1.1</span></h3><small style="color:var(--text-muted)">Supports Master.xml, GrpBills.xml, GrpSum.xml, GrpSum.json, GrpSum.xlsx, .xls, CSV/TSV</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
+    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.2.0</span></h3><small style="color:var(--text-muted)">Supports Master.xml, GrpBills.xml, GrpSum.xml, GrpSum.json, GrpSum.xlsx, .xls, CSV/TSV</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
       <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">All file types enabled for Android / Drive picker (.xml, .json, .xlsx, .xls, .csv)</small></label>
       <textarea id="tallyPasteArea" rows="4" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
       <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>`;
@@ -469,29 +476,37 @@
       toast(combined.rawCount > 0 ? `Parsed ${combined.rawCount} records from ${files.length} file(s)` : `Read ${files.length} file(s) — 0 records matched`);
     });
     root.querySelector('#parsePastedBtn')?.addEventListener('click', () => { lastParsedTally = window.TallyParser.parse(root.querySelector('#tallyPasteArea').value, 'pasted'); renderAll(); });
-    root.querySelector('#mergeTallyBtn')?.addEventListener('click', async () => {
+    async function applyTallyImport(replaceMode) {
       if (!lastParsedTally) return;
-      lastParsedTally.ledgers.forEach((l) => {
+      const batch = lastParsedTally;
+      if (replaceMode && batch.ledgers.length) state.dealers = [];
+      if (replaceMode && batch.stockItems.length) state.products = [];
+      batch.ledgers.forEach((l) => {
         const ex = state.dealers.find((d) => d.name.toLowerCase() === l.name.toLowerCase());
         const od = Number(l.overdueDays || 0);
         const risk = od > 30 || l.due > 250000 ? 'Critical' : od > 10 || l.due > 100000 ? 'High' : 'Healthy';
         if (ex) { ex.due = l.due; if (od) ex.overdueDays = od; ex.risk = risk; }
         else state.dealers.push({ id: 'D-' + (100 + state.dealers.length + 1), name: l.name, city: l.city, pin: '', phone: l.phone || '—', gstin: l.gstin || '—', creditLimit: 300000, due: l.due, overdueDays: od, risk, assignedEmployee: 'Rakesh Gowda' });
       });
-      lastParsedTally.stockItems.forEach((s) => {
+      batch.stockItems.forEach((s) => {
         const ex = state.products.find((p) => p.name.toLowerCase() === s.name.toLowerCase());
         if (ex) ex.stock = s.qty;
         else state.products.push({ sku: 'TLY-' + (state.products.length + 1), name: s.name, category: s.category, unit: s.unit, price: s.rate || 500, stock: s.qty, reorderLevel: 20, hsn: s.hsn || '8536', godown: s.godown });
       });
       saveState();
       if (window.VCONTROL_SUPABASE?.getSession?.()) {
-        try { await window.VCONTROL_SUPABASE.pushTallyImport(lastParsedTally, lastParsedTally.fileName); toast('Merged & synced to Supabase!'); }
-        catch (err) { toast('Merged locally (cloud sync warning: ' + err.message + ')'); }
+        try { await window.VCONTROL_SUPABASE.pushTallyImport(batch, batch.fileName); toast(replaceMode ? 'Replaced samples & synced to Supabase!' : 'Merged & synced to Supabase!'); }
+        catch (err) { toast('Loaded locally (cloud warning: ' + err.message + ')'); }
       } else {
-        toast('Merged Tally Prime data locally!');
+        toast(replaceMode ? `Loaded ${batch.ledgers.length} real dealers & ${batch.stockItems.length} items!` : 'Merged Tally Prime data locally!');
       }
-      lastParsedTally = null; renderAll();
-    });
+      lastParsedTally = null;
+      if (batch.ledgers.length && canAccess('dealers')) activeView = 'dealers';
+      else if (batch.stockItems.length && canAccess('godown')) activeView = 'godown';
+      renderAll();
+    }
+    root.querySelector('#replaceTallyBtn')?.addEventListener('click', () => applyTallyImport(true));
+    root.querySelector('#mergeTallyBtn')?.addEventListener('click', () => applyTallyImport(false));
     root.querySelector('#exportTallyXmlBtn')?.addEventListener('click', () => { const blob = new Blob([window.TallyParser.exportToTallyXML(state)], { type: 'application/xml' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'v-control-nm-tally-prime.xml'; a.click(); });
     root.querySelector('#elecForm')?.addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); state.electricians.unshift({ id: 'E-' + (200 + state.electricians.length + 1), name: fd.get('name'), phone: fd.get('phone'), area: fd.get('place'), specialty: 'Wiring', addedBy: currentRole().name, status: 'Active' }); saveState(); renderAll(); toast('Electrician registered!'); });
     root.querySelectorAll('[data-resolve-tkt]').forEach((b) => b.onclick = () => { state.tickets[Number(b.dataset.resolveTkt)].status = 'Resolved'; saveState(); renderAll(); });

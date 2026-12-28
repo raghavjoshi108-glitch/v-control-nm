@@ -381,22 +381,31 @@ window.TallyParser = (function () {
       }
     };
 
+    const seen = new WeakSet();
     const unwrap = (node) => {
-      if (Array.isArray(node)) { node.forEach(unwrap); return; }
       if (!node || typeof node !== 'object') return;
-      if (node.LEDGER) { pushRow(node.LEDGER); return; }
-      if (node.STOCKITEM) { pushRow({ ...node.STOCKITEM, stockitemname: node.STOCKITEM.NAME }); return; }
-      if (node.VOUCHER) { pushRow({ ...node.VOUCHER, vouchernumber: node.VOUCHER.VOUCHERNUMBER || 'VCH' }); return; }
-      if (Array.isArray(node.ledgers)) node.ledgers.forEach(pushRow);
-      if (Array.isArray(node.stockItems)) node.stockItems.forEach((s) => pushRow({ ...s, stockitemname: s.name || s.stockitemname }));
-      if (Array.isArray(node.vouchers)) node.vouchers.forEach((v) => pushRow({ ...v, vouchernumber: v.voucherNo || v.vouchernumber || 'VCH' }));
-      if (node.tallymessage) unwrap(node.tallymessage);
-      if (node.ENVELOPE?.BODY?.IMPORTDATA?.REQUESTDATA?.TALLYMESSAGE) unwrap(node.ENVELOPE.BODY.IMPORTDATA.REQUESTDATA.TALLYMESSAGE);
-      if (node.ENVELOPE?.BODY?.DATA) unwrap(node.ENVELOPE.BODY.DATA);
-      if (node.BODY?.DATA) unwrap(node.BODY.DATA);
-      if (Array.isArray(node.data)) unwrap(node.data);
-      if (Array.isArray(node.rows)) unwrap(node.rows);
-      if (node.DSPACCNAME || node.BILLFIXED || node.name || node.NAME || node.Particulars || node.particulars) pushRow(node);
+      if (seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) { node.forEach(unwrap); return; }
+
+      const lk = {};
+      for (const k of Object.keys(node)) lk[k.toLowerCase()] = node[k];
+
+      if (lk.ledger && typeof lk.ledger === 'object') { pushRow(lk.ledger); return; }
+      if (lk.stockitem && typeof lk.stockitem === 'object') { pushRow({ ...lk.stockitem, stockitemname: lk.stockitem.NAME || lk.stockitem.name }); return; }
+      if (lk.voucher && typeof lk.voucher === 'object') { pushRow({ ...lk.voucher, vouchernumber: lk.voucher.VOUCHERNUMBER || lk.voucher.vouchernumber || 'VCH' }); return; }
+
+      if (lk.dspaccname || lk.dspdispname || lk.billfixed || lk.billparty || lk.billref ||
+          lk.name || lk.ledgername || lk.party || lk.partyledgername || lk.particulars || lk.stockitemname) {
+        pushRow(node);
+        return;
+      }
+
+      // Otherwise recursively descend into any container object/array (ENVELOPE, BODY, DATA, COLLECTION, Group Summary, etc.)
+      for (const k of Object.keys(node)) {
+        const val = node[k];
+        if (val && typeof val === 'object') unwrap(val);
+      }
     };
 
     unwrap(data);

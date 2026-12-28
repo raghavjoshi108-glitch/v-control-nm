@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>V-CONTROL (NM) v3.1.1 — Connect to Control</title>
+  <title>V-CONTROL (NM) v3.2.0 — Connect to Control</title>
   <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA with Tally Prime XML/JSON/Excel import, 5-stage order tracking, godown stock, WhatsApp inbox, Kannada voice briefings, and employee TA/DA/BA." />
   <meta name="theme-color" content="#0A0D12" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/V-CONTROL_Favicon_32x32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./css/styles.css?v=3.1.1" />
+  <link rel="stylesheet" href="./css/styles.css?v=3.2.0" />
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
       <div class="brand" style="flex-direction:column;align-items:flex-start;gap:4px;">
         <img src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:184px;height:auto;display:block;" />
-        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM · v3.1.1</span>
+        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM · v3.2.0</span>
       </div>
       <div id="navContainer"></div>
     </aside>
@@ -27,7 +27,7 @@
           <small id="pageSubtitle">Live operational overview & daily decision triage</small>
         </div>
         <div class="topbar-controls">
-          <span class="badge b-info mono" id="appVersionBadge" title="App Build Version" style="font-size:11px;padding:5px 9px;">v3.1.1</span>
+          <span class="badge b-info mono" id="appVersionBadge" title="App Build Version" style="font-size:11px;padding:5px 9px;">v3.2.0</span>
           <span class="sync-pill" id="syncPill" title="Live cross-device sync every 30s">
             <span class="sync-dot"></span>
             <span id="syncLabel">Synced · 30s</span>
@@ -44,7 +44,7 @@
 
   <!-- Fixed corner version stamp -->
   <div class="mono" style="position:fixed;bottom:10px;left:10px;font-size:11px;color:#98A4B3;background:rgba(10,13,18,0.85);border:1px solid rgba(255,255,255,0.12);padding:3px 8px;border-radius:99px;z-index:50;pointer-events:none;">
-    V-CONTROL (NM) · v3.1.1
+    V-CONTROL (NM) · v3.2.0
   </div>
 
   <div id="cloudAuthModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);z-index:1000;align-items:center;justify-content:center;padding:16px;">
@@ -65,19 +65,19 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="./js/tally-parser.js?v=3.1.1"></script>
-  <script src="./js/supabase-client.js?v=3.1.1"></script>
-  <script src="./js/india-places.js?v=3.1.1"></script>
-  <script src="./js/voice-coach.js?v=3.1.1"></script>
-  <script src="./js/data.js?v=3.1.1"></script>
-  <script src="./js/app.js?v=3.1.1"></script>
+  <script src="./js/tally-parser.js?v=3.2.0"></script>
+  <script src="./js/supabase-client.js?v=3.2.0"></script>
+  <script src="./js/india-places.js?v=3.2.0"></script>
+  <script src="./js/voice-coach.js?v=3.2.0"></script>
+  <script src="./js/data.js?v=3.2.0"></script>
+  <script src="./js/app.js?v=3.2.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!reloaded) { reloaded = true; window.location.reload(); }
       });
-      navigator.serviceWorker.register('./sw.js?v=3.1.1').then((reg) => reg.update()).catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=3.2.0').then((reg) => reg.update()).catch(() => {});
     }
   </script>
 </body>
