@@ -24,8 +24,8 @@
         { id: 'dashboard', label: 'Command Center', sub: 'Role-isolated KPIs, risk chart & triage' },
         { id: 'orderform', label: 'Order Form + PDF/WA', sub: 'Existing or New Dealer (GSTIN) + Print/WhatsApp' },
         { id: 'orders', label: '5-Stage Pipeline', sub: 'Order Placed → Billed → Packed → Dispatch → Delivered' },
-        { id: 'dealers', label: 'Dealers & Linking', sub: 'Tally ledgers & owner employee linking' },
-        { id: 'godown', label: 'Godown & Restock', sub: 'Stock health meters & reorder workflow' }
+        { id: 'dealers', label: 'Employees & Dealers', sub: 'Employee-first hierarchy with dealer phones & dues' },
+        { id: 'godown', label: 'Physical Stock Audit', sub: 'Compare Tally stock vs physical count & export variance' }
       ]
     },
     {
@@ -326,21 +326,116 @@
   }
 
   function renderDealers() {
-    const list = activeRoleId === 'sales' ? state.dealers.filter((d) => d.assignedEmployee === currentRole().name) : state.dealers;
-    return `<div class="card"><h3 style="margin:0 0 12px;font-size:15px;">${activeRoleId === 'sales' ? 'My Linked Dealers' : 'Dealers & Owner Employee Linking'}</h3>
-      <div class="table-wrap"><table><thead><tr><th>Dealer</th><th>City / PIN</th><th>GSTIN</th><th>Due (Tally)</th><th>Risk</th><th>Linked Employee</th></tr></thead>
-      <tbody>${list.map((d) => {
-        const idx = state.dealers.indexOf(d);
-        const cls = d.risk === 'Critical' ? 'b-danger' : d.risk === 'High' ? 'b-warn' : d.risk === 'Watch' ? 'b-info' : 'b-ok';
-        return `<tr><td><strong>${esc(d.name)}</strong></td><td>${esc(d.city)} (${esc(d.pin || '')})</td><td class="mono">${esc(d.gstin)}</td><td class="mono"><strong>${inr(d.due)}</strong></td><td><span class="badge ${cls}">${esc(d.risk)}</span></td>
-          <td><select data-link-emp="${idx}" ${activeRoleId !== 'owner' ? 'disabled' : ''}>${state.employeesList.map((e) => `<option ${d.assignedEmployee === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></td></tr>`;
-      }).join('')}</tbody></table></div></div>`;
+    const isSales = activeRoleId === 'sales';
+    const visibleEmpNames = isSales
+      ? [currentRole().name]
+      : [...new Set([...state.employeesList, ...state.dealers.map((d) => d.assignedEmployee).filter(Boolean)])];
+
+    const groups = visibleEmpNames.map((empName) => {
+      const dealers = state.dealers.filter((d) => d.assignedEmployee === empName);
+      const totalDue = dealers.reduce((s, d) => s + Number(d.due || 0), 0);
+      return { empName, dealers, totalDue };
+    });
+
+    const unassigned = isSales ? [] : state.dealers.filter((d) => !d.assignedEmployee || !visibleEmpNames.includes(d.assignedEmployee));
+    if (unassigned.length) {
+      groups.push({ empName: 'Unassigned Dealers', dealers: unassigned, totalDue: unassigned.reduce((s, d) => s + Number(d.due || 0), 0) });
+    }
+
+    const phoneHtml = (phone) => {
+      const clean = String(phone || '').replace(/\D/g, '');
+      if (clean.length < 7) return '<span style="color:var(--text-muted);font-size:12px;">No phone in Tally</span>';
+      return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <a href="tel:${esc(clean)}" class="mono" style="color:#00B87C;text-decoration:none;font-size:12px;font-weight:600;">${esc(phone)}</a>
+        <a href="https://wa.me/${esc(clean.length === 10 ? '91' + clean : clean)}" target="_blank" rel="noopener" style="font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(0,184,124,0.16);color:#00B87C;text-decoration:none;">WA</a>
+      </div>`;
+    };
+
+    return `<div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+          <h3 style="margin:0;font-size:15px;">${isSales ? 'My Assigned Dealers (' + esc(currentRole().name) + ')' : 'Employees &amp; Linked Dealers'}</h3>
+          <small style="color:var(--text-muted);">${isSales ? 'Privacy enforced: showing only dealers assigned under you.' : 'Employee-first hierarchy — tap any dealer phone to call or WhatsApp.'}</small>
+        </div>
+        <span class="badge b-info mono">${state.dealers.length} Total Dealers</span>
+      </div>
+      ${groups.map((g) => `
+        <div class="card" style="border-left:3px solid #F2A900;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+            <div>
+              <h4 style="margin:0;font-size:15px;">${esc(g.empName)}</h4>
+              <small style="color:var(--text-muted);">${g.dealers.length} dealer(s) linked under this employee</small>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:11px;color:var(--text-muted);">Total Due</div>
+              <div class="mono" style="font-size:16px;font-weight:800;color:#F2A900;">${inr(g.totalDue)}</div>
+            </div>
+          </div>
+          ${g.dealers.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>Dealer</th><th>Phone / WA</th><th>City / PIN</th><th>GSTIN</th><th>Due (Tally)</th><th>Risk</th>${activeRoleId === 'owner' ? '<th>Reassign</th>' : ''}</tr></thead>
+            <tbody>${g.dealers.map((d) => {
+              const idx = state.dealers.indexOf(d);
+              const cls = d.risk === 'Critical' ? 'b-danger' : d.risk === 'High' ? 'b-warn' : d.risk === 'Watch' ? 'b-info' : 'b-ok';
+              return `<tr>
+                <td><strong>${esc(d.name)}</strong></td>
+                <td>${phoneHtml(d.phone)}</td>
+                <td>${esc(d.city)}${d.pin ? ' (' + esc(d.pin) + ')' : ''}</td>
+                <td class="mono" style="font-size:11px;">${esc(d.gstin || '—')}</td>
+                <td class="mono"><strong>${inr(d.due)}</strong></td>
+                <td><span class="badge ${cls}">${esc(d.risk)}</span></td>
+                ${activeRoleId === 'owner' ? `<td><select data-link-emp="${idx}" style="font-size:12px;padding:4px 7px;">${state.employeesList.map((e) => `<option ${d.assignedEmployee === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></td>` : ''}
+              </tr>`;
+            }).join('')}</tbody>
+          </table></div>` : '<div style="font-size:12px;color:var(--text-muted);">No dealers linked under this employee yet.</div>'}
+        </div>`).join('')}
+    </div>`;
   }
 
   function renderGodown() {
-    return `<div class="card"><h3 style="margin:0 0 12px;font-size:15px;">Godown Stock &amp; Restock Workflow</h3>
-      <div class="table-wrap"><table><thead><tr><th>SKU / Product</th><th>Godown</th><th>On Hand</th><th>Reorder</th><th>Action</th></tr></thead>
-      <tbody>${state.products.map((p, i) => `<tr><td><strong>${esc(p.name)}</strong><br><small class="mono">${esc(p.sku)}</small></td><td>${esc(p.godown)}</td><td class="mono"><strong style="color:${p.stock === 0 ? 'var(--danger)' : p.stock <= p.reorderLevel ? 'var(--warn)' : 'var(--ok)'}">${p.stock} ${esc(p.unit)}</strong></td><td class="mono">${p.reorderLevel}</td><td><button class="btn btn-primary btn-sm" data-restock="${i}" type="button">+ Restock 50</button></td></tr>`).join('')}</tbody></table></div></div>`;
+    const total = state.products.length;
+    const verified = state.products.filter((p) => p.physicalQty != null && p.physicalQty !== '').length;
+    const matched = state.products.filter((p) => p.physicalQty != null && Number(p.physicalQty) === Number(p.stock)).length;
+    const shortages = state.products.filter((p) => p.physicalQty != null && Number(p.physicalQty) < Number(p.stock)).length;
+    const excesses = state.products.filter((p) => p.physicalQty != null && Number(p.physicalQty) > Number(p.stock)).length;
+
+    return `<div style="display:flex;flex-direction:column;gap:14px;">
+      <section class="grid-4">
+        <div class="card"><div class="kpi-label">Total SKUs (From Tally)</div><div class="kpi-value mono">${total}</div><div class="kpi-sub">Read-only Tally quantities</div></div>
+        <div class="card"><div class="kpi-label">Physically Verified</div><div class="kpi-value mono" style="color:#00B87C;">${verified}/${total}</div><div class="kpi-sub">${matched} matched exact</div></div>
+        <div class="card"><div class="kpi-label">Shortages (Recheck)</div><div class="kpi-value mono" style="color:var(--danger);">${shortages}</div><div class="kpi-sub">Physical &lt; Tally qty</div></div>
+        <div class="card"><div class="kpi-label">Excesses (Recheck)</div><div class="kpi-value mono" style="color:var(--warn);">${excesses}</div><div class="kpi-sub">Physical &gt; Tally qty</div></div>
+      </section>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;font-size:15px;">Physical Stock Verification (Tally vs Godown Audit)</h3>
+            <small style="color:var(--text-muted);">Stock quantities come directly from Tally Prime (no fake restock). Enter physical count to find differences &amp; recheck in Tally.</small>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="exportVarianceCsvBtn" type="button">Export Variance CSV (Check in Tally)</button>
+            <button class="btn btn-sm" id="resetAuditBtn" type="button">Clear Counts</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>SKU / Product</th><th>Godown</th><th>Tally Qty</th><th>Physical Count</th><th>Variance</th><th>Audit Status</th><th>Action</th></tr></thead>
+          <tbody>${state.products.map((p, i) => {
+            const hasPhys = p.physicalQty != null && p.physicalQty !== '';
+            const diff = hasPhys ? Number(p.physicalQty) - Number(p.stock) : null;
+            const status = !hasPhys ? 'Pending' : diff === 0 ? 'Matched' : 'Recheck in Tally';
+            const badgeCls = !hasPhys ? 'b-info' : diff === 0 ? 'b-ok' : diff < 0 ? 'b-danger' : 'b-warn';
+            return `<tr>
+              <td><strong>${esc(p.name)}</strong><br><small class="mono">${esc(p.sku)}</small></td>
+              <td>${esc(p.godown)}</td>
+              <td class="mono"><strong>${p.stock} ${esc(p.unit)}</strong></td>
+              <td><input data-phys-input="${i}" type="number" min="0" step="1" value="${hasPhys ? p.physicalQty : ''}" placeholder="Count" style="width:90px;padding:5px 7px;" /></td>
+              <td class="mono" style="font-weight:700;color:${diff === null ? 'var(--text-muted)' : diff === 0 ? '#00B87C' : diff < 0 ? 'var(--danger)' : 'var(--warn)'};">${diff === null ? '—' : (diff > 0 ? '+' + diff : diff) + ' ' + esc(p.unit)}</td>
+              <td><span class="badge ${badgeCls}">${esc(status)}</span></td>
+              <td><button class="btn btn-primary btn-sm" data-save-phys="${i}" type="button">Save Count</button></td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>
+      </div>
+    </div>`;
   }
 
   function renderWhatsApp() {
@@ -353,9 +448,9 @@
 
   function renderTally() {
     const sampleRows = lastParsedTally && lastParsedTally.ledgers.length
-      ? `<div style="margin-top:10px;max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px;">
+      ? `<div style="margin-top:10px;max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px;">
           <div style="font-weight:700;margin-bottom:4px;color:#00B87C;">Preview (first ${Math.min(10, lastParsedTally.ledgers.length)} of ${lastParsedTally.ledgers.length} ledgers):</div>
-          ${lastParsedTally.ledgers.slice(0, 10).map((l) => `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);"><span>${esc(l.name)}</span><span class="mono">${inr(l.due)}</span></div>`).join('')}
+          ${lastParsedTally.ledgers.slice(0, 10).map((l) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);"><span>${esc(l.name)} ${l.phone ? `<small class="mono" style="color:#00B87C;">(${esc(l.phone)})</small>` : ''}</span><span class="mono">${inr(l.due)}</span></div>`).join('')}
         </div>`
       : '';
     const parsedHtml = lastParsedTally ? `<div class="card" style="margin-top:12px;border-color:${lastParsedTally.rawCount > 0 ? 'var(--primary)' : 'var(--warn)'};">
@@ -368,10 +463,32 @@
       ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
       ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
     </div>` : '';
-    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.2.0</span></h3><small style="color:var(--text-muted)">Supports Master.xml, GrpBills.xml, GrpSum.xml, GrpSum.json, GrpSum.xlsx, .xls, CSV/TSV</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
-      <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">All file types enabled for Android / Drive picker (.xml, .json, .xlsx, .xls, .csv)</small></label>
-      <textarea id="tallyPasteArea" rows="4" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
-      <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>`;
+    return `<div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="grid-2">
+        <div class="card" style="border-left:3px solid #00B87C;">
+          <h4 style="margin:0 0 8px;font-size:13px;color:#00B87C;">✅ Upload ONLY These Compatible Tally Prime Reports</h4>
+          <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text-muted);display:flex;flex-direction:column;gap:5px;">
+            <li><strong>Sundry Debtors &amp; Subgroups (Group Summary):</strong> <code>GrpSum.xml</code>, <code>GrpSum.json</code>, <code>GrpSum.xlsx</code> — updates dealer dues.</li>
+            <li><strong>Group Outstandings / Bills Receivable:</strong> <code>GrpBills.xml</code>, <code>GrpBills.json</code> — updates pending bills &amp; overdue days.</li>
+            <li><strong>All Masters (Ledgers &amp; Stock Items):</strong> <code>Master.xml</code> — imports dealer <strong>phone numbers</strong>, GSTIN, godown stock &amp; rates.</li>
+            <li><strong>Sales / Receipt Vouchers:</strong> <code>DayBook.xml</code> / Voucher XML — invoices &amp; payments.</li>
+          </ul>
+        </div>
+        <div class="card" style="border-left:3px solid #F43F5E;">
+          <h4 style="margin:0 0 8px;font-size:13px;color:#F43F5E;">❌ Do NOT Upload These Reports</h4>
+          <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text-muted);display:flex;flex-direction:column;gap:5px;">
+            <li><strong>Balance Sheet</strong> or <strong>Profit &amp; Loss (P&amp;L)</strong> — automatically blocked with a warning.</li>
+            <li><strong>Trial Balance</strong>, <strong>Cash Flow</strong>, <strong>Funds Flow</strong>, or <strong>Ratio Analysis</strong>.</li>
+            <li><strong>Payroll / Attendance</strong> or random unrelated spreadsheets.</li>
+            <li>Tip: To include <strong>dealer phone numbers</strong>, export <strong>Masters (Ledgers)</strong> from Tally Prime with contact details enabled!</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.3.0</span></h3><small style="color:var(--text-muted)">Sundry Debtors, Bills Receivable, Stock Items &amp; Vouchers (.xml, .json, .xlsx, .xls, .csv)</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
+        <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">All file types enabled for Android / Drive picker</small></label>
+        <textarea id="tallyPasteArea" rows="4" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
+        <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>
+    </div>`;
   }
 
   function renderElectricians() {
@@ -444,8 +561,47 @@
       window.VoiceCoach.speak(txt, state.voiceLang, (speaking, st) => { isSpeaking = speaking; voiceStatus = st; renderAll(); });
     });
     root.querySelector('#stopVoiceBtn')?.addEventListener('click', () => { window.VoiceCoach.stop(); isSpeaking = false; voiceStatus = 'Stopped'; renderAll(); });
-    root.querySelectorAll('[data-link-emp]').forEach((s) => s.onchange = () => { state.dealers[Number(s.dataset.linkEmp)].assignedEmployee = s.value; saveState(); toast('Updated dealer link'); });
-    root.querySelectorAll('[data-restock]').forEach((b) => b.onclick = () => { state.products[Number(b.dataset.restock)].stock += 50; saveState(); renderAll(); toast('Restocked +50'); });
+    root.querySelectorAll('[data-link-emp]').forEach((s) => s.onchange = () => {
+      state.dealers[Number(s.dataset.linkEmp)].assignedEmployee = s.value;
+      saveState();
+      renderAll();
+      toast(`Moved dealer under ${s.value}`);
+    });
+    root.querySelectorAll('[data-save-phys]').forEach((b) => b.onclick = () => {
+      const idx = Number(b.dataset.savePhys);
+      const inp = root.querySelector(`[data-phys-input="${idx}"]`);
+      const val = inp ? inp.value.trim() : '';
+      state.products[idx].physicalQty = val === '' ? null : Math.max(0, Number(val));
+      saveState();
+      renderAll();
+      const p = state.products[idx];
+      if (p.physicalQty == null) toast(`Cleared count for ${p.sku}`);
+      else {
+        const diff = p.physicalQty - p.stock;
+        toast(diff === 0 ? `${p.sku}: Matched Tally!` : `${p.sku}: Variance ${diff > 0 ? '+' + diff : diff} — recheck in Tally`);
+      }
+    });
+    root.querySelector('#resetAuditBtn')?.addEventListener('click', () => {
+      state.products.forEach((p) => { p.physicalQty = null; });
+      saveState();
+      renderAll();
+      toast('Cleared physical verification counts.');
+    });
+    root.querySelector('#exportVarianceCsvBtn')?.addEventListener('click', () => {
+      const rows = [['SKU', 'Product', 'Godown', 'Tally Qty', 'Physical Count', 'Variance', 'Status']];
+      state.products.forEach((p) => {
+        const has = p.physicalQty != null && p.physicalQty !== '';
+        const diff = has ? Number(p.physicalQty) - Number(p.stock) : '';
+        const st = !has ? 'Pending' : diff === 0 ? 'Matched' : 'Recheck in Tally';
+        rows.push([p.sku, p.name, p.godown, p.stock, has ? p.physicalQty : '', diff, st]);
+      });
+      const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'v-control-nm-stock-verification-variance.csv';
+      a.click();
+      toast('Exported Physical Stock Variance CSV.');
+    });
     root.querySelectorAll('[data-wa-select]').forEach((b) => b.onclick = () => { activeChatId = b.dataset.waSelect; const c = state.whatsappChats.find((x) => x.id === activeChatId); if (c) c.unread = 0; saveState(); renderAll(); });
     root.querySelector('#waSendForm')?.addEventListener('submit', (e) => { e.preventDefault(); const v = root.querySelector('#waInput').value.trim(); if (!v) return; state.whatsappChats.find((x) => x.id === activeChatId).messages.push({ from: 'us', text: v, time: 'Now', receipt: 'delivered' }); saveState(); renderAll(); });
     root.querySelector('#tallyFileInput')?.addEventListener('change', async (e) => {
@@ -473,7 +629,7 @@
       lastParsedTally = combined;
       e.target.value = '';
       renderAll();
-      toast(combined.rawCount > 0 ? `Parsed ${combined.rawCount} records from ${files.length} file(s)` : `Read ${files.length} file(s) — 0 records matched`);
+      toast(combined.rawCount > 0 ? `Parsed ${combined.rawCount} records from ${files.length} file(s)` : `Read ${files.length} file(s) — check warning/snippet`);
     });
     root.querySelector('#parsePastedBtn')?.addEventListener('click', () => { lastParsedTally = window.TallyParser.parse(root.querySelector('#tallyPasteArea').value, 'pasted'); renderAll(); });
     async function applyTallyImport(replaceMode) {
@@ -485,8 +641,15 @@
         const ex = state.dealers.find((d) => d.name.toLowerCase() === l.name.toLowerCase());
         const od = Number(l.overdueDays || 0);
         const risk = od > 30 || l.due > 250000 ? 'Critical' : od > 10 || l.due > 100000 ? 'High' : 'Healthy';
-        if (ex) { ex.due = l.due; if (od) ex.overdueDays = od; ex.risk = risk; }
-        else state.dealers.push({ id: 'D-' + (100 + state.dealers.length + 1), name: l.name, city: l.city, pin: '', phone: l.phone || '—', gstin: l.gstin || '—', creditLimit: 300000, due: l.due, overdueDays: od, risk, assignedEmployee: 'Rakesh Gowda' });
+        if (ex) {
+          ex.due = l.due;
+          if (od) ex.overdueDays = od;
+          if (l.phone) ex.phone = l.phone;
+          if (l.gstin) ex.gstin = l.gstin;
+          ex.risk = risk;
+        } else {
+          state.dealers.push({ id: 'D-' + (100 + state.dealers.length + 1), name: l.name, city: l.city, pin: '', phone: l.phone || '', gstin: l.gstin || '—', creditLimit: 300000, due: l.due, overdueDays: od, risk, assignedEmployee: state.employeesList[0] || 'Rakesh Gowda' });
+        }
       });
       batch.stockItems.forEach((s) => {
         const ex = state.products.find((p) => p.name.toLowerCase() === s.name.toLowerCase());

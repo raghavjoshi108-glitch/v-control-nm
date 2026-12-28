@@ -139,9 +139,44 @@ window.TallyParser = (function () {
     res.ledgers = [...byParty.values()];
   }
 
+  function detectUnsupportedReport(text) {
+    const sample = String(text || '').slice(0, 4000);
+    if (/\b(BALANCE\s*SHEET)\b/i.test(sample) && !/BILLFIXED|LEDGER\s+NAME=/i.test(sample)) return 'Balance Sheet';
+    if (/\b(PROFIT\s*(&amp;|&|AND)\s*LOSS|P\s*&\s*L\s*ACCOUNT)\b/i.test(sample) && !/BILLFIXED|LEDGER\s+NAME=/i.test(sample)) return 'Profit & Loss Account';
+    if (/\b(TRIAL\s*BALANCE)\b/i.test(sample) && !/BILLFIXED|LEDGER\s+NAME=/i.test(sample)) return 'Trial Balance';
+    if (/\b(CASH\s*FLOW|FUNDS\s*FLOW|RATIO\s*ANALYSIS|PAYROLL|ATTENDANCE)\b/i.test(sample) && !/BILLFIXED|LEDGER\s+NAME=/i.test(sample)) return 'Unsupported Financial / Payroll Report';
+    return null;
+  }
+
+  function extractPhoneFromNode(node) {
+    const direct = firstText(node, [
+      'LEDGERMOBILE', 'LEDGERPHONE', 'MOBILENUMBER', 'PHONENUMBER',
+      'MOBILE', 'PHONE', 'MOBILENO', 'PHONENO', 'TELEPHONE',
+      'LEDGERCONTACT', 'CONTACTNO', 'WHATSAPP', 'LEDGERFAX'
+    ]);
+    if (direct && /\d{6,}/.test(direct.replace(/\D/g, ''))) return direct;
+    const contactLists = node.getElementsByTagName('CONTACTDETAILS.LIST');
+    for (let c = 0; c < contactLists.length; c++) {
+      const p = firstText(contactLists[c], ['PHONENUMBER', 'MOBILENUMBER', 'PHONE', 'MOBILE']);
+      if (p && /\d{6,}/.test(p.replace(/\D/g, ''))) return p;
+    }
+    const addrLists = node.getElementsByTagName('ADDRESS');
+    for (let a = 0; a < addrLists.length; a++) {
+      const txt = cleanText(addrLists[a].textContent);
+      const m = txt.match(/(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}/);
+      if (m) return m[0];
+    }
+    return '';
+  }
+
   function parseXML(content, fileName) {
     const res = emptyResult('Tally Prime XML', fileName);
     const cleaned = sanitizeTallyXML(content);
+    const unsupported = detectUnsupportedReport(cleaned);
+    if (unsupported) {
+      res.warnings.push(`Unsupported report detected: "${unsupported}". This app reads Sundry Debtors & subgroups (GrpSum / GrpBills / Master XML), Stock Items, and Sales/Receipt Vouchers — NOT Balance Sheet, P&L, or Trial Balance.`);
+      return res;
+    }
     const doc = new DOMParser().parseFromString(cleaned, 'text/xml');
     if (doc.getElementsByTagName('parsererror')[0]) {
       res.warnings.push('XML parser recovered from malformed tags.');
@@ -188,7 +223,7 @@ window.TallyParser = (function () {
         closingBalance: closingNum,
         creditDays,
         overdueDays: 0,
-        phone: firstText(node, ['LEDGERMOBILE', 'LEDGERPHONE', 'PHONE', 'MOBILE']),
+        phone: extractPhoneFromNode(node),
         gstin: firstText(node, ['PARTYGSTIN', 'GSTIN', 'INCOMETAXNUMBER']),
         city: firstText(node, ['STATENAME', 'CITY', 'ADDRESS']) || 'Karnataka',
         source: 'Master XML'
@@ -373,7 +408,7 @@ window.TallyParser = (function () {
           due, openingBalance: 0, closingBalance: -due,
           creditDays: parseInt(keys.creditdays || keys.billcreditperiod || 30, 10) || 30,
           overdueDays: 0,
-          phone: cleanText(keys.phone || keys.mobile || keys.ledgermobile || ''),
+          phone: cleanText(keys.phone || keys.mobile || keys.ledgermobile || keys.ledgerphone || keys.phonenumber || keys.mobilenumber || keys.ledgercontact || keys.contactno || keys.whatsapp || ''),
           gstin: cleanText(keys.gstin || keys.partygstin || ''),
           city: cleanText(keys.city || keys.state || 'Karnataka'),
           source: 'Tally JSON'
