@@ -30,11 +30,11 @@ window.VCONTROL_SEED = {
     { id: 'E-203', name: 'Harish Bhat', area: 'Bidar HO (585401)', phone: '+91 94491 77234', specialty: '3-Phase MCB & DB', addedBy: 'Rakesh Gowda', status: 'Active' }
   ],
   products: [
-    { sku: 'VC-MCB-32P', name: 'V-CONTROL 32A C-Curve DP MCB', category: 'Switchgear', unit: 'Nos', price: 485, stock: 184, reorderLevel: 60, hsn: '853620', godown: 'Main Godown - Kalaburagi' },
-    { sku: 'VC-RCCB-40', name: '40A 30mA 4-Pole RCCB', category: 'Switchgear', unit: 'Nos', price: 2150, stock: 24, reorderLevel: 40, hsn: '853620', godown: 'Main Godown - Kalaburagi' },
-    { sku: 'VC-STR-DOL', name: '3-Phase DOL Motor Starter (10HP)', category: 'Starters', unit: 'Set', price: 1890, stock: 0, reorderLevel: 25, hsn: '853710', godown: 'Main Godown - Kalaburagi' },
-    { sku: 'VC-CBL-25', name: 'FR-LSH 2.5 sqmm Copper Wire (90m)', category: 'Cables', unit: 'Coil', price: 2340, stock: 112, reorderLevel: 50, hsn: '854449', godown: 'Bidar Branch' },
-    { sku: 'VC-DB-12W', name: '12-Way TPN Double Door DB Box', category: 'Enclosures', unit: 'Nos', price: 3120, stock: 16, reorderLevel: 20, hsn: '853810', godown: 'Bidar Branch' }
+    { sku: 'VC-MCB-32P', name: 'V-CONTROL 32A C-Curve DP MCB', category: 'V-control', unit: 'Nos', price: 485, stock: 184, reorderLevel: 60, hsn: '853620', godown: 'Main Godown - Kalaburagi' },
+    { sku: 'VC-RCCB-40', name: '40A 30mA 4-Pole RCCB', category: 'V-control', unit: 'Nos', price: 2150, stock: 24, reorderLevel: 40, hsn: '853620', godown: 'Main Godown - Kalaburagi' },
+    { sku: 'VC-STR-DOL', name: '3-Phase DOL Motor Starter (10HP)', category: 'Others', unit: 'Set', price: 1890, stock: 0, reorderLevel: 25, hsn: '853710', godown: 'Main Godown - Kalaburagi' },
+    { sku: 'VC-CBL-25', name: 'FR-LSH 2.5 sqmm Copper Wire (90m)', category: 'Others', unit: 'Coil', price: 2340, stock: 112, reorderLevel: 50, hsn: '854449', godown: 'Bidar Branch' },
+    { sku: 'VC-DB-12W', name: '12-Way TPN Double Door DB Box', category: 'Others', unit: 'Nos', price: 3120, stock: 16, reorderLevel: 20, hsn: '853810', godown: 'Bidar Branch' }
   ],
   orderStages: ['Order Placed', 'Billed (Tally)', 'Packed', 'Dispatch Ready', 'Delivered'],
   orders: [

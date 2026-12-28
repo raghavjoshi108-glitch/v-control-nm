@@ -17,7 +17,9 @@
     { slot: 'Morning (09:00–12:30)', from: 'Kalaburagi', to: '', km: 0, dealers: '', halt: false, lodgeName: '', lodging: 0, stampedAt: '' }
   ];
   let stockSearchQuery = '';
+  let stockCategoryFilter = 'All';
   let orderProductQuery = '';
+  let orderCategoryFilter = 'All';
   let orderFormat = 'A4';
   let draftOrderLines = state.products[0] ? [{ sku: state.products[0].sku, qty: 10 }] : [];
   let draftIsNewDealer = false;
@@ -66,6 +68,14 @@
     }
   ];
 
+  function normalizeCategory(cat, name) {
+    const c = String(cat || '').trim().toLowerCase();
+    if (c === 'v-control' || c === 'vcontrol') return 'V-control';
+    if (c === 'others' || c === 'other') return 'Others';
+    const n = String(name || '').toLowerCase();
+    return (n.includes('v-control') || n.includes('vcontrol')) ? 'V-control' : 'Others';
+  }
+
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -74,6 +84,9 @@
         if (typeof parsed.isDemoMode !== 'boolean') parsed.isDemoMode = false;
         if (typeof parsed.ownerWhatsApp !== 'string') parsed.ownerWhatsApp = '';
         if (!Array.isArray(parsed.closedMonths)) parsed.closedMonths = [];
+        if (Array.isArray(parsed.products)) {
+          parsed.products.forEach((p) => { p.category = normalizeCategory(p.category, p.name); });
+        }
         const ownerRole = (parsed.roles || []).find((r) => r.id === 'owner');
         if (ownerRole && Array.isArray(ownerRole.access) && !ownerRole.access.includes('monthclose')) {
           ownerRole.access.push('monthclose');
@@ -591,7 +604,7 @@
             </div>
           </div>
           ${g.dealers.length ? `<div class="table-wrap"><table>
-            <thead><tr><th>Dealer</th><th>Phone / WA</th><th>City / PIN</th><th>GSTIN</th><th>Due (Tally)</th><th>Risk</th>${activeRoleId === 'owner' ? '<th>Reassign</th>' : ''}</tr></thead>
+            <thead><tr><th>Dealer</th><th>Phone / WA</th><th>City / PIN</th><th>GSTIN</th><th>Due (Tally)</th><th>Risk</th>${activeRoleId === 'owner' ? '<th>Reassign</th><th>Delete</th>' : ''}</tr></thead>
             <tbody>${g.dealers.map((d) => {
               const idx = state.dealers.indexOf(d);
               const cls = d.risk === 'Critical' ? 'b-danger' : d.risk === 'High' ? 'b-warn' : d.risk === 'Watch' ? 'b-info' : 'b-ok';
@@ -600,9 +613,9 @@
                 <td>${phoneHtml(d.phone)}</td>
                 <td>${esc(d.city)}${d.pin ? ' (' + esc(d.pin) + ')' : ''}</td>
                 <td class="mono" style="font-size:11px;">${esc(d.gstin || '—')}</td>
-                <td class="mono"><strong>${inr(d.due)}</strong></td>
+                <td class="mono"><strong>${inr(d.due)}</strong>${d.dueDate ? `<br><small class="mono" style="color:var(--text-muted);">${esc(d.dueDate)}</small>` : ''}</td>
                 <td><span class="badge ${cls}">${esc(d.risk)}</span></td>
-                ${activeRoleId === 'owner' ? `<td><select data-link-emp="${idx}" style="font-size:12px;padding:4px 7px;">${state.employeesList.map((e) => `<option ${d.assignedEmployee === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></td>` : ''}
+                ${activeRoleId === 'owner' ? `<td><select data-link-emp="${idx}" style="font-size:12px;padding:4px 7px;">${state.employeesList.map((e) => `<option ${d.assignedEmployee === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></td><td><button class="btn btn-sm" data-del-dealer="${idx}" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">Delete</button></td>` : ''}
               </tr>`;
             }).join('')}</tbody>
           </table></div>` : '<div style="font-size:12px;color:var(--text-muted);">No dealers linked under this employee yet.</div>'}
@@ -612,14 +625,22 @@
 
   function renderGodown() {
     const total = state.products.length;
+    const vcCount = state.products.filter((p) => normalizeCategory(p.category, p.name) === 'V-control').length;
+    const othCount = total - vcCount;
     const verified = state.products.filter((p) => p.physicalQty != null && p.physicalQty !== '').length;
     const matched = state.products.filter((p) => p.physicalQty != null && Number(p.physicalQty) === Number(p.stock)).length;
     const shortages = state.products.filter((p) => p.physicalQty != null && Number(p.physicalQty) < Number(p.stock)).length;
     const excesses = state.products.filter((p) => p.physicalQty != null && Number(p.physicalQty) > Number(p.stock)).length;
+    const filtered = state.products.map((p, i) => ({ p, i })).filter(({ p }) => {
+      const cat = normalizeCategory(p.category, p.name);
+      if (stockCategoryFilter !== 'All' && cat !== stockCategoryFilter) return false;
+      const q = stockSearchQuery.trim().toLowerCase();
+      return !q || `${p.name} ${p.sku} ${p.hsn} ${p.godown} ${cat}`.toLowerCase().includes(q);
+    });
 
     return `<div style="display:flex;flex-direction:column;gap:14px;">
       <section class="grid-4">
-        <div class="card"><div class="kpi-label">Total SKUs (From Tally)</div><div class="kpi-value mono">${total}</div><div class="kpi-sub">Read-only Tally quantities</div></div>
+        <div class="card"><div class="kpi-label">Total SKUs (From Tally)</div><div class="kpi-value mono">${total}</div><div class="kpi-sub">V-control: ${vcCount} · Others: ${othCount}</div></div>
         <div class="card"><div class="kpi-label">Physically Verified</div><div class="kpi-value mono" style="color:#00B87C;">${verified}/${total}</div><div class="kpi-sub">${matched} matched exact</div></div>
         <div class="card"><div class="kpi-label">Shortages (Recheck)</div><div class="kpi-value mono" style="color:var(--danger);">${shortages}</div><div class="kpi-sub">Physical &lt; Tally qty</div></div>
         <div class="card"><div class="kpi-label">Excesses (Recheck)</div><div class="kpi-value mono" style="color:var(--warn);">${excesses}</div><div class="kpi-sub">Physical &gt; Tally qty</div></div>
@@ -628,7 +649,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <div>
             <h3 style="margin:0;font-size:15px;">Physical Stock Verification (Tally vs Godown Audit)</h3>
-            <small style="color:var(--text-muted);">Stock quantities come directly from Tally Prime (no fake restock). Enter physical count to find differences &amp; recheck in Tally.</small>
+            <small style="color:var(--text-muted);">Categories: <strong>V-control</strong> &amp; <strong>Others</strong> · Enter physical count or delete unused SKUs.</small>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary btn-sm" id="exportVarianceCsvBtn" type="button">Export Variance CSV (Check in Tally)</button>
@@ -637,25 +658,32 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
           <input id="stockProdSearch" value="${esc(stockSearchQuery)}" placeholder="🔍 Search product by name, SKU, HSN, or godown..." style="flex:1;min-width:220px;" />
-          <small class="mono" style="color:var(--text-muted);">${state.products.filter((p) => !stockSearchQuery.trim() || `${p.name} ${p.sku} ${p.hsn} ${p.godown}`.toLowerCase().includes(stockSearchQuery.trim().toLowerCase())).length}/${state.products.length} shown</small>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-sm ${stockCategoryFilter === 'All' ? 'btn-primary' : ''}" data-stock-cat="All" type="button">All (${total})</button>
+            <button class="btn btn-sm ${stockCategoryFilter === 'V-control' ? 'btn-primary' : ''}" data-stock-cat="V-control" type="button">V-control (${vcCount})</button>
+            <button class="btn btn-sm ${stockCategoryFilter === 'Others' ? 'btn-primary' : ''}" data-stock-cat="Others" type="button">Others (${othCount})</button>
+          </div>
+          <small class="mono" style="color:var(--text-muted);">${filtered.length}/${total} shown</small>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>SKU / Product</th><th>Godown</th><th>Tally Qty</th><th>Physical Count</th><th>Variance</th><th>Audit Status</th><th>Action</th></tr></thead>
-          <tbody>${state.products.map((p, i) => ({ p, i })).filter(({ p }) => !stockSearchQuery.trim() || `${p.name} ${p.sku} ${p.hsn} ${p.godown}`.toLowerCase().includes(stockSearchQuery.trim().toLowerCase())).map(({ p, i }) => {
+          <thead><tr><th>SKU / Product</th><th>Category</th><th>Godown</th><th>Tally Qty</th><th>Physical Count</th><th>Variance</th><th>Audit Status</th><th>Actions</th></tr></thead>
+          <tbody>${filtered.map(({ p, i }) => {
+            const cat = normalizeCategory(p.category, p.name);
             const hasPhys = p.physicalQty != null && p.physicalQty !== '';
             const diff = hasPhys ? Number(p.physicalQty) - Number(p.stock) : null;
             const status = !hasPhys ? 'Pending' : diff === 0 ? 'Matched' : 'Recheck in Tally';
             const badgeCls = !hasPhys ? 'b-info' : diff === 0 ? 'b-ok' : diff < 0 ? 'b-danger' : 'b-warn';
             return `<tr>
               <td><strong>${esc(p.name)}</strong><br><small class="mono">${esc(p.sku)}</small></td>
+              <td><select data-prod-cat="${i}" style="font-size:11px;padding:4px 6px;"><option value="V-control" ${cat === 'V-control' ? 'selected' : ''}>V-control</option><option value="Others" ${cat === 'Others' ? 'selected' : ''}>Others</option></select></td>
               <td>${esc(p.godown)}</td>
               <td class="mono"><strong>${p.stock} ${esc(p.unit)}</strong></td>
               <td><input data-phys-input="${i}" type="number" min="0" step="1" value="${hasPhys ? p.physicalQty : ''}" placeholder="Count" style="width:90px;padding:5px 7px;" /></td>
               <td class="mono" style="font-weight:700;color:${diff === null ? 'var(--text-muted)' : diff === 0 ? '#00B87C' : diff < 0 ? 'var(--danger)' : 'var(--warn)'};">${diff === null ? '—' : (diff > 0 ? '+' + diff : diff) + ' ' + esc(p.unit)}</td>
               <td><span class="badge ${badgeCls}">${esc(status)}</span></td>
-              <td><button class="btn btn-primary btn-sm" data-save-phys="${i}" type="button">Save Count</button></td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" data-save-phys="${i}" type="button">Save</button><button class="btn btn-sm" data-del-prod="${i}" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">Delete</button></td>
             </tr>`;
-          }).join('')}</tbody>
+          }).join('') || '<tr><td colspan="8" style="color:var(--text-muted);">No matching products. Upload Stock Items in Tally Prime Sync or switch category filter.</td></tr>'}</tbody>
         </table></div>
       </div>
     </div>`;
@@ -787,7 +815,7 @@
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.8.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.9.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1096,6 +1124,40 @@
       renderAll();
       toast(`Moved dealer under ${s.value}`);
     });
+    root.querySelectorAll('[data-del-dealer]').forEach((b) => b.onclick = () => {
+      const idx = Number(b.dataset.delDealer);
+      const d = state.dealers[idx];
+      if (!d) return;
+      if (!confirm(`Delete dealer ledger "${d.name}"?\n\nThis removes the wrong ledger from the app.`)) return;
+      state.dealers.splice(idx, 1);
+      saveState();
+      renderAll();
+      toast(`Deleted dealer: ${d.name}`);
+    });
+    root.querySelectorAll('[data-stock-cat]').forEach((b) => b.onclick = () => {
+      stockCategoryFilter = b.dataset.stockCat;
+      renderAll();
+    });
+    root.querySelectorAll('[data-prod-cat]').forEach((s) => s.onchange = () => {
+      const idx = Number(s.dataset.prodCat);
+      const p = state.products[idx];
+      if (!p) return;
+      p.category = normalizeCategory(s.value, p.name);
+      saveState();
+      renderAll();
+      toast(`${p.sku} → Category: ${p.category}`);
+    });
+    root.querySelectorAll('[data-del-prod]').forEach((b) => b.onclick = () => {
+      const idx = Number(b.dataset.delProd);
+      const p = state.products[idx];
+      if (!p) return;
+      if (!confirm(`Delete product / SKU "${p.name}" (${p.sku})?`)) return;
+      state.products.splice(idx, 1);
+      draftOrderLines = draftOrderLines.filter((l) => l.sku !== p.sku);
+      saveState();
+      renderAll();
+      toast(`Deleted SKU: ${p.sku}`);
+    });
     root.querySelectorAll('[data-save-phys]').forEach((b) => b.onclick = () => {
       const idx = Number(b.dataset.savePhys);
       const inp = root.querySelector(`[data-phys-input="${idx}"]`);
@@ -1277,7 +1339,7 @@
       batch.stockItems.forEach((s) => {
         const ex = state.products.find((p) => p.name.toLowerCase() === s.name.toLowerCase());
         if (ex) ex.stock = s.qty;
-        else state.products.push({ sku: 'TLY-' + (state.products.length + 1), name: s.name, category: s.category, unit: s.unit, price: s.rate || 500, stock: s.qty, reorderLevel: 20, hsn: s.hsn || '8536', godown: s.godown });
+        else state.products.push({ sku: 'TLY-' + (state.products.length + 1), name: s.name, category: normalizeCategory(s.category, s.name), unit: s.unit, price: s.rate || 500, stock: s.qty, reorderLevel: 20, hsn: s.hsn || '8536', godown: s.godown });
       });
       saveState();
       const cloudBatch = { ...batch, ledgers: validLedgers };
