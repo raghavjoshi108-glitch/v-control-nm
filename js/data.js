@@ -2,14 +2,17 @@
  * V-CONTROL (NM) — Initial Distribution Dataset (Standalone)
  */
 window.VCONTROL_SEED = {
+  isDemoMode: true,
   company: 'V-CONTROL (NM)',
+  ownerWhatsApp: '',
+  closedMonths: [],
   claimCycle: '15d',
   voiceLang: 'kn-IN',
   syncIntervalSec: 30,
   collections7d: [95, 142, 118, 210, 175, 248, 192],
   employeesList: ['Rakesh Gowda', 'Santosh Kulkarni', 'Pradeep Shetty'],
   roles: [
-    { id: 'owner', label: 'Owner (Employer)', name: 'Nagaraj Murthy', pin: '4821', access: ['dashboard', 'orderform', 'orders', 'tours', 'voice', 'dealers', 'godown', 'whatsapp', 'tally', 'service', 'team', 'electricians', 'planner'] },
+    { id: 'owner', label: 'Owner (Employer)', name: 'Nagaraj Murthy', pin: '4821', access: ['dashboard', 'orderform', 'orders', 'tours', 'voice', 'dealers', 'godown', 'whatsapp', 'tally', 'monthclose', 'service', 'team', 'electricians', 'planner'] },
     { id: 'accounts', label: 'Accounts Desk', name: 'Kavitha Rao', pin: '3190', access: ['dashboard', 'orderform', 'orders', 'tours', 'dealers', 'whatsapp', 'tally', 'planner'] },
     { id: 'sales', label: 'Field Sales (Rakesh)', name: 'Rakesh Gowda', pin: '7742', access: ['dashboard', 'orderform', 'orders', 'tours', 'voice', 'dealers', 'godown', 'service', 'electricians', 'planner'] },
     { id: 'store', label: 'Godown Manager', name: 'Manjunath S', pin: '5518', access: ['orders', 'godown', 'service', 'tally'] }
@@ -69,3 +72,36 @@ window.VCONTROL_SEED = {
     { id: 'PL-4', date: '2026-12-29', time: '14:00', type: 'Restock', title: 'Receive DOL Motor Starter shipment (Main Godown)' }
   ]
 };
+
+window.createEmptyVControlState = function (preserveRoles, preserveEmployees, preserveOwnerWa, preserveClosed) {
+  return {
+    isDemoMode: false,
+    company: 'V-CONTROL (NM)',
+    ownerWhatsApp: preserveOwnerWa || '',
+    closedMonths: Array.isArray(preserveClosed) ? preserveClosed : [],
+    claimCycle: '15d',
+    voiceLang: 'kn-IN',
+    syncIntervalSec: 30,
+    collections7d: [0, 0, 0, 0, 0, 0, 0],
+    employeesList: Array.isArray(preserveEmployees) && preserveEmployees.length ? preserveEmployees : ['Rakesh Gowda'],
+    roles: Array.isArray(preserveRoles) && preserveRoles.length
+      ? preserveRoles
+      : JSON.parse(JSON.stringify(window.VCONTROL_SEED.roles)),
+    dealers: [],
+    electricians: [],
+    products: [],
+    orderStages: ['Order Placed', 'Billed (Tally)', 'Packed', 'Dispatch Ready', 'Delivered'],
+    orders: [],
+    tours: [],
+    whatsappChats: [],
+    waTemplates: [
+      'Namaskara {{dealer}}, your pending balance as per Tally is ₹{{due}}. Kindly share payment update.',
+      'Order update from V-CONTROL (NM): Shipment is packed and ready for dispatch.',
+      'Thank you for your payment! Your ledger has been updated in Tally Prime.'
+    ],
+    triageItems: [],
+    tickets: [],
+    plannerEvents: []
+  };
+};
+

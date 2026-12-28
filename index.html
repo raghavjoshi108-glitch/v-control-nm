@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>V-CONTROL (NM) v3.5.0 — Connect to Control</title>
-  <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA with Tally Prime XML/JSON/Excel import, A4/A5 PDF order sharing, physical stock verification, WhatsApp inbox, Kannada voice coach, and employee TA/DA/BA." />
+  <title>V-CONTROL (NM) v3.6.0 — Connect to Control</title>
+  <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA with Tally Prime XML/JSON/Excel import, Month-End Closeout PDF, Voice Command dictation, A4/A5 PDF order sharing, physical stock verification, WhatsApp inbox, Aoede voice coach, and employee TA/DA/BA." />
   <meta name="theme-color" content="#0A0D12" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/V-CONTROL_Favicon_32x32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./css/styles.css?v=3.5.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=3.6.0" />
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
       <div class="brand" style="flex-direction:column;align-items:flex-start;gap:4px;">
         <img src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:184px;height:auto;display:block;" />
-        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM · v3.5.0</span>
+        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM · v3.6.0</span>
       </div>
       <div id="navContainer"></div>
     </aside>
@@ -27,7 +27,10 @@
           <small id="pageSubtitle">Live operational overview & daily decision triage</small>
         </div>
         <div class="topbar-controls">
-          <span class="badge b-info mono" id="appVersionBadge" title="App Build Version" style="font-size:11px;padding:5px 9px;">v3.5.0</span>
+          <span class="badge b-info mono" id="appVersionBadge" title="App Build Version" style="font-size:11px;padding:5px 9px;">v3.6.0</span>
+          <button class="btn btn-sm" id="voiceCmdOpenBtn" type="button" title="Dictate voice commands to update stock, phone, orders, or navigate" style="background:rgba(242,169,0,0.16);border-color:rgba(242,169,0,0.5);color:#F2A900;font-weight:700;">🎤 Voice Cmd</button>
+          <button class="btn btn-sm" id="demoModeBtn" type="button" title="Toggle isolated Demo/Sample data">Demo</button>
+          <button class="btn btn-sm" id="topClearAllBtn" type="button" title="Clear all data to start fresh" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear</button>
           <span class="sync-pill" id="syncPill" title="Live cross-device sync every 30s">
             <span class="sync-dot"></span>
             <span id="syncLabel">Synced · 30s</span>
@@ -38,15 +41,21 @@
         </div>
       </header>
 
+      <div id="demoBanner" style="display:none;background:rgba(242,169,0,0.16);border-bottom:1px solid rgba(242,169,0,0.45);padding:8px 20px;font-size:12px;color:#FDE68A;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <span><strong>DEMO / SAMPLE MODE ACTIVE</strong> — Sample data is completely isolated and will <strong>never mix</strong> with your real Tally Prime files.</span>
+        <button class="btn btn-sm" id="exitDemoBannerBtn" type="button" style="background:#F2A900;color:#0A0D12;border-color:#F2A900;font-weight:700;">Exit Demo &amp; Clear to Fresh</button>
+      </div>
+
       <main class="content" id="viewRoot"></main>
     </div>
   </div>
 
   <!-- Fixed corner version stamp -->
   <div class="mono" style="position:fixed;bottom:10px;left:10px;font-size:11px;color:#98A4B3;background:rgba(10,13,18,0.85);border:1px solid rgba(255,255,255,0.12);padding:3px 8px;border-radius:99px;z-index:50;pointer-events:none;">
-    V-CONTROL (NM) · v3.5.0
+    V-CONTROL (NM) · v3.6.0
   </div>
 
+  <!-- Login Modal -->
   <div id="cloudAuthModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);z-index:1000;align-items:center;justify-content:center;padding:16px;">
     <div class="card" style="width:100%;max-width:380px;">
       <h3 style="margin:0 0 6px;font-size:16px;">V-CONTROL (NM) Login</h3>
@@ -62,23 +71,64 @@
     </div>
   </div>
 
+  <!-- Voice Command Dictation Modal -->
+  <div id="voiceCmdModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);z-index:1001;align-items:center;justify-content:center;padding:16px;">
+    <div class="card" style="width:100%;max-width:520px;border-color:rgba(242,169,0,0.5);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:16px;">🎤 Voice Command Dictation</h3>
+        <button class="btn btn-sm" id="voiceCmdCloseBtn" type="button">✕ Close</button>
+      </div>
+      <p style="margin:0 0 10px;font-size:12px;color:var(--text-muted);">Speak or type a command to navigate or modify records. Every data edit shows a preview before applying.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <button class="btn btn-primary btn-sm" id="vcMicBtn" type="button">🎤 Start Dictating</button>
+        <select id="vcLangSelect" style="padding:5px 8px;">
+          <option value="en-IN">English (India)</option>
+          <option value="kn-IN">Kannada (India)</option>
+        </select>
+        <button class="btn btn-sm" id="vcUndoBtn" type="button" style="display:none;">↶ Undo Last</button>
+      </div>
+      <div id="vcStatus" class="mono" style="font-size:11px;color:#00B87C;margin-bottom:8px;">Ready — tap Start Dictating or type below.</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <input id="vcInput" placeholder='e.g. "Update stock of MCB to 40" or "Open month close"' style="flex:1;" />
+        <button class="btn btn-primary btn-sm" id="vcParseBtn" type="button">Preview</button>
+      </div>
+      <div id="vcPreviewBox" style="display:none;border:1px solid var(--border);border-radius:10px;padding:10px;background:rgba(255,255,255,0.03);margin-bottom:10px;">
+        <div id="vcPreviewText" style="font-size:13px;font-weight:600;margin-bottom:8px;"></div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-primary btn-sm" id="vcApplyBtn" type="button">✓ Apply Change</button>
+          <button class="btn btn-sm" id="vcCancelPreviewBtn" type="button">Cancel</button>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--text-muted);line-height:1.6;">
+        <strong>Examples:</strong><br/>
+        • <code>Update stock of MCB to 45</code><br/>
+        • <code>Set phone of Sri Lakshmi to 9845011204</code><br/>
+        • <code>Add order for Sri Lakshmi 10 MCB</code><br/>
+        • <code>Add reminder follow up Bidar payment</code><br/>
+        • <code>Open month close</code> · <code>Open dealers</code> · <code>Search product RCCB</code>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="./js/tally-parser.js?v=3.5.0"></script>
-  <script src="./js/supabase-client.js?v=3.5.0"></script>
-  <script src="./js/india-places.js?v=3.5.0"></script>
-  <script src="./js/voice-coach.js?v=3.5.0"></script>
-  <script src="./js/order-pdf.js?v=3.5.0"></script>
-  <script src="./js/data.js?v=3.5.0"></script>
-  <script src="./js/app.js?v=3.5.0"></script>
+  <script src="./js/tally-parser.js?v=3.6.0"></script>
+  <script src="./js/supabase-client.js?v=3.6.0"></script>
+  <script src="./js/india-places.js?v=3.6.0"></script>
+  <script src="./js/voice-coach.js?v=3.6.0"></script>
+  <script src="./js/voice-commands.js?v=3.6.0"></script>
+  <script src="./js/order-pdf.js?v=3.6.0"></script>
+  <script src="./js/month-close.js?v=3.6.0"></script>
+  <script src="./js/data.js?v=3.6.0"></script>
+  <script src="./js/app.js?v=3.6.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!reloaded) { reloaded = true; window.location.reload(); }
       });
-      navigator.serviceWorker.register('./sw.js?v=3.5.0').then((reg) => reg.update()).catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=3.6.0').then((reg) => reg.update()).catch(() => {});
     }
   </script>
 </body>

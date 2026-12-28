@@ -12,10 +12,15 @@
   let isSpeaking = false;
   let voiceStatus = 'Ready (Aoede Female Voice)';
   let draftStops = ['Kalaburagi HO (585101)'];
-  let draftOrderLines = [{ sku: 'VC-MCB-32P', qty: 10 }];
+  let draftOrderLines = state.products[0] ? [{ sku: state.products[0].sku, qty: 10 }] : [];
   let draftIsNewDealer = false;
   let lastPinResults = window.IndiaPlaces ? window.IndiaPlaces.searchLocal('') : [];
   let lastPinSource = 'Pre-installed Pan-India DB';
+  let monthCloseLabel = window.MonthClose ? window.MonthClose.currentMonthLabel() : '';
+  let monthCloseSentAt = '';
+  let monthCloseApproved = false;
+  let pendingVoiceCmd = null;
+  let lastVoiceUndo = null;
 
   const NAV_GROUPS = [
     {
@@ -33,13 +38,14 @@
       items: [
         { id: 'voice', label: 'Voice Coach (Aoede)', sub: 'Strict privacy: Owner Briefing vs Employee Coach' },
         { id: 'whatsapp', label: 'WhatsApp Inbox', sub: 'Owner & Accounts only · ledger-linked', badgeFn: () => (state.whatsappChats || []).reduce((s, c) => s + (c.unread || 0), 0) },
-        { id: 'tally', label: 'Tally Prime Sync', sub: 'Hardened v2 parser · XML, JSON, Excel/CSV' }
+        { id: 'tally', label: 'Tally Prime Sync', sub: '2-Step guided import · XML, JSON, Excel/CSV' },
+        { id: 'monthclose', label: 'Month-End Closeout', sub: 'Owner only · 1 PDF → WhatsApp → Approve & Reset' }
       ]
     },
     {
       label: 'Field & Team',
       items: [
-        { id: 'tours', label: 'Multi-Stop Tours & TA/DA', sub: 'Pan-India PIN finder · 15-day / Monthly claims' },
+        { id: 'tours', label: 'Multi-Stop Tours & TA/DA', sub: 'Day 1–15/30 intervals · Pan-India PIN finder' },
         { id: 'service', label: 'Service Tickets', sub: 'Filter & resolve warranty/support tickets' },
         { id: 'team', label: 'Team & Access PINs', sub: 'Owner only · privacy-masked PINs' }
       ]
@@ -56,11 +62,65 @@
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.isDemoMode !== 'boolean') parsed.isDemoMode = false;
+        if (typeof parsed.ownerWhatsApp !== 'string') parsed.ownerWhatsApp = '';
+        if (!Array.isArray(parsed.closedMonths)) parsed.closedMonths = [];
+        const ownerRole = (parsed.roles || []).find((r) => r.id === 'owner');
+        if (ownerRole && Array.isArray(ownerRole.access) && !ownerRole.access.includes('monthclose')) {
+          ownerRole.access.push('monthclose');
+        }
+        return parsed;
+      }
     } catch (_) {}
-    return JSON.parse(JSON.stringify(window.VCONTROL_SEED));
+    // Start fresh with CLEAN EMPTY original state (never mix demo data unless user clicks Demo button)
+    return window.createEmptyVControlState
+      ? window.createEmptyVControlState()
+      : JSON.parse(JSON.stringify(window.VCONTROL_SEED));
   }
   function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {} }
+  function replaceStateInPlace(nextObj) {
+    Object.keys(state).forEach((k) => { delete state[k]; });
+    Object.assign(state, nextObj);
+  }
+  function enterDemoMode() {
+    if (!confirm('Load ISOLATED Demo / Sample data to explore the app?\n\nYour original data is replaced only in Demo Mode, and uploading any real Tally file will automatically wipe Demo rows so they NEVER mix.')) return;
+    const demo = JSON.parse(JSON.stringify(window.VCONTROL_SEED));
+    demo.isDemoMode = true;
+    demo.ownerWhatsApp = state.ownerWhatsApp || '';
+    demo.closedMonths = state.closedMonths || [];
+    replaceStateInPlace(demo);
+    draftOrderLines = state.products[0] ? [{ sku: state.products[0].sku, qty: 10 }] : [];
+    activeChatId = state.whatsappChats[0]?.id || 'WA-1';
+    saveState();
+    renderAll();
+    toast('Demo / Sample Mode enabled (isolated from real Tally uploads).');
+  }
+  function clearAllDataFresh(skipConfirm = false) {
+    if (!skipConfirm && !confirm('Clear ALL data (dealers, stock, orders, tours, tickets, electricians, chats) and start completely fresh?')) return false;
+    const fresh = window.createEmptyVControlState(state.roles, state.employeesList, state.ownerWhatsApp, state.closedMonths);
+    replaceStateInPlace(fresh);
+    draftOrderLines = [];
+    lastParsedTally = null;
+    saveState();
+    activeView = canAccess('tally') ? 'tally' : activeView;
+    renderAll();
+    toast('All data cleared! Ready to start fresh with real Tally files.');
+    return true;
+  }
+  function refreshDemoUI() {
+    const banner = document.getElementById('demoBanner');
+    if (banner) banner.style.display = state.isDemoMode ? 'flex' : 'none';
+    const dBtn = document.getElementById('demoModeBtn');
+    if (dBtn) {
+      dBtn.textContent = state.isDemoMode ? 'Exit Demo' : 'Demo';
+      dBtn.style.borderColor = state.isDemoMode ? '#F2A900' : '';
+      dBtn.style.color = state.isDemoMode ? '#F2A900' : '';
+    }
+    const cBtn = document.getElementById('topClearAllBtn');
+    if (cBtn) cBtn.style.display = activeRoleId === 'owner' ? 'inline-flex' : 'none';
+  }
   function currentRole() { return state.roles.find((r) => r.id === activeRoleId) || state.roles[0]; }
   function canAccess(id) { return currentRole().access.includes(id); }
   function inr(n) { return '₹' + Math.round(Number(n || 0)).toLocaleString('en-IN'); }
@@ -68,7 +128,7 @@
   function toast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg; el.style.display = 'block';
-    clearTimeout(toast._t); toast._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+    clearTimeout(toast._t); toast._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
   }
 
   function buildDonutSVG() {
@@ -652,10 +712,72 @@
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.5.0</span></h3><small style="color:var(--text-muted)">Sundry Debtors, Bills Receivable, Masters &amp; Stock Items (.xml, .json, .xlsx, .xls, .csv)</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.6.0</span></h3><small style="color:var(--text-muted)">Sundry Debtors, Bills Receivable, Masters &amp; Stock Items (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (Contacts/GSTIN) → Step 2: GrpSum / GrpBills (Dues/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>
+    </div>`;
+  }
+
+  function renderMonthClose() {
+    if (activeRoleId !== 'owner') {
+      return `<div class="card"><strong style="color:#F43F5E;">🔒 Owner Only</strong><p style="font-size:13px;color:var(--text-muted);margin:6px 0 0;">Month-End Closeout &amp; Archive Reset is restricted to the Owner account.</p></div>`;
+    }
+    const sum = window.MonthClose ? window.MonthClose.computeSummary(state) : { dealersCount: 0, productsCount: 0, totalDue: 0, ordersCount: 0, orderTotal: 0, toursCount: 0, tourClaimTotal: 0, ticketsCount: 0, electriciansCount: 0, plannerCount: 0 };
+    const closed = state.closedMonths || [];
+
+    return `<div style="display:flex;flex-direction:column;gap:14px;">
+      <section class="grid-4">
+        <div class="card" style="border-left:3px solid #00B87C;"><div class="kpi-label">Kept Permanently — Dealers</div><div class="kpi-value mono">${sum.dealersCount}</div><div class="kpi-sub">Names, phones, GSTIN kept</div></div>
+        <div class="card" style="border-left:3px solid #00B87C;"><div class="kpi-label">Kept Permanently — Stock SKUs</div><div class="kpi-value mono">${sum.productsCount}</div><div class="kpi-sub">Master stock list kept</div></div>
+        <div class="card" style="border-left:3px solid #F2A900;"><div class="kpi-label">Cleared — Orders &amp; Tours</div><div class="kpi-value mono">${sum.ordersCount} / ${sum.toursCount}</div><div class="kpi-sub">Orders ${inr(sum.orderTotal)} · Claims ${inr(sum.tourClaimTotal)}</div></div>
+        <div class="card" style="border-left:3px solid #F43F5E;"><div class="kpi-label">Cleared — Tickets / Elec / Plan</div><div class="kpi-value mono">${sum.ticketsCount} / ${sum.electriciansCount} / ${sum.plannerCount}</div><div class="kpi-sub">Archived into PDF first</div></div>
+      </section>
+
+      <div class="card">
+        <h3 style="margin:0 0 6px;font-size:15px;">Month-End Closeout &amp; Storage Reset (Owner Only)</h3>
+        <small style="color:var(--text-muted);display:block;margin-bottom:14px;">Generate <strong>one complete monthly PDF</strong>, print or send it directly to your <strong>Owner WhatsApp</strong>, then approve below to clear monthly records and start next month fresh. <strong>Dealers and Stock master lists are kept permanently.</strong></small>
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:4px;">Month / Period Label</label>
+            <input id="mcMonthLabel" value="${esc(monthCloseLabel)}" placeholder="e.g. December 2026" style="width:100%;" />
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:4px;">Owner WhatsApp Number (for Archive PDF)</label>
+            <div style="display:flex;gap:8px;">
+              <input id="mcOwnerWa" value="${esc(state.ownerWhatsApp || '')}" placeholder="e.g. 919845012345" style="flex:1;" />
+              <button class="btn btn-sm" id="mcSaveWaBtn" type="button">Save</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="triage-bar">
+          <div class="triage-row">
+            <div><strong>Step 1 — Print / Save Complete Monthly PDF</strong><br/><small style="color:var(--text-muted);">Includes KPIs, Orders, Tours/TA/DA, Physical Stock Variance, Dealer Dues, Tickets, Electricians &amp; Planner.</small></div>
+            <button class="btn btn-sm" id="mcPrintPdfBtn" type="button">🖨 Print / Save Monthly PDF</button>
+          </div>
+          <div class="triage-row">
+            <div><strong>Step 2 — Send Monthly PDF to Owner WhatsApp</strong><br/><small style="color:var(--text-muted);">${monthCloseSentAt ? `Last sent: ${esc(monthCloseSentAt)}` : 'Attaches full multi-page PDF on mobile/tablet (downloads + opens WhatsApp on desktop).'}</small></div>
+            <button class="btn btn-sm" id="mcSendWaBtn" type="button" style="background:#00B87C;color:#05140E;border-color:#00B87C;font-weight:700;">WhatsApp PDF to Owner</button>
+          </div>
+          <div class="triage-row" style="flex-direction:column;align-items:flex-start;gap:10px;border-color:rgba(244,63,94,0.45);">
+            <div><strong>Step 3 — Owner Approval &amp; Reset for New Month</strong><br/><small style="color:var(--text-muted);">Clears Orders, Tours, Tickets, Chats, Electricians, Planner &amp; audit counts. <strong>Keeps Dealers &amp; Stock permanently.</strong></small></div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+              <input type="checkbox" id="mcApproveChk" ${monthCloseApproved ? 'checked' : ''} />
+              <span>I approve — the monthly PDF has been saved / sent to my WhatsApp.</span>
+            </label>
+            <button class="btn btn-sm" id="mcApproveResetBtn" type="button" ${monthCloseApproved ? '' : 'disabled'} style="background:rgba(244,63,94,0.18);color:#F43F5E;border-color:rgba(244,63,94,0.5);font-weight:700;">✓ Approve &amp; Close Month (Keep Dealers &amp; Stock)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;font-size:15px;">Closed Months Archive Log</h3>
+        ${closed.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>Month</th><th>Closed At</th><th>Orders Cleared</th><th>Tours Cleared</th><th>Dealers Kept</th><th>Stock Kept</th></tr></thead>
+          <tbody>${closed.map((c) => `<tr><td><strong>${esc(c.month)}</strong></td><td class="mono">${esc(c.closedAt)}</td><td class="mono">${c.ordersCleared}</td><td class="mono">${c.toursCleared}</td><td class="mono" style="color:#00B87C;">${c.dealersKept}</td><td class="mono" style="color:#00B87C;">${c.stockKept}</td></tr>`).join('')}</tbody>
+        </table></div>` : `<div style="font-size:12px;color:var(--text-muted);">No months closed yet. Closed archive records will appear here.</div>`}
+      </div>
     </div>`;
   }
 
@@ -967,6 +1089,12 @@
     async function applyTallyImport(replaceMode) {
       if (!lastParsedTally) return;
       const batch = lastParsedTally;
+      // STRICT SEPARATION: Never mix Demo / Sample data with real uploaded Tally files!
+      if (state.isDemoMode) {
+        const clean = window.createEmptyVControlState(state.roles, state.employeesList, state.ownerWhatsApp, state.closedMonths);
+        replaceStateInPlace(clean);
+        toast('Demo data cleared automatically before importing your real Tally file.');
+      }
       if (replaceMode && batch.ledgers.length) state.dealers = [];
       if (replaceMode && batch.stockItems.length) state.products = [];
       batch.ledgers.forEach((l) => {
@@ -990,7 +1118,7 @@
       });
       saveState();
       if (window.VCONTROL_SUPABASE?.getSession?.()) {
-        try { await window.VCONTROL_SUPABASE.pushTallyImport(batch, batch.fileName); toast(replaceMode ? 'Replaced samples & synced to Supabase!' : 'Merged & synced to Supabase!'); }
+        try { await window.VCONTROL_SUPABASE.pushTallyImport(batch, batch.fileName); toast(replaceMode ? 'Replaced & synced to Supabase!' : 'Merged & synced to Supabase!'); }
         catch (err) { toast('Loaded locally (cloud warning: ' + err.message + ')'); }
       } else {
         toast(replaceMode ? `Loaded ${batch.ledgers.length} real dealers & ${batch.stockItems.length} items!` : 'Merged Tally Prime data locally!');
@@ -1002,7 +1130,65 @@
     }
     root.querySelector('#replaceTallyBtn')?.addEventListener('click', () => applyTallyImport(true));
     root.querySelector('#mergeTallyBtn')?.addEventListener('click', () => applyTallyImport(false));
+    root.querySelector('#tallyLoadDemoBtn')?.addEventListener('click', () => {
+      if (state.isDemoMode) clearAllDataFresh(false);
+      else enterDemoMode();
+    });
+    root.querySelector('#tallyClearAllBtn')?.addEventListener('click', () => clearAllDataFresh(false));
     root.querySelector('#exportTallyXmlBtn')?.addEventListener('click', () => { const blob = new Blob([window.TallyParser.exportToTallyXML(state)], { type: 'application/xml' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'v-control-nm-tally-prime.xml'; a.click(); });
+
+    // Month-End Closeout handlers
+    root.querySelector('#mcMonthLabel')?.addEventListener('input', (e) => { monthCloseLabel = e.target.value; });
+    root.querySelector('#mcSaveWaBtn')?.addEventListener('click', () => {
+      state.ownerWhatsApp = (root.querySelector('#mcOwnerWa')?.value || '').trim();
+      saveState();
+      toast('Saved Owner WhatsApp number.');
+    });
+    root.querySelector('#mcPrintPdfBtn')?.addEventListener('click', () => {
+      window.MonthClose?.printMonthlyReport(state, monthCloseLabel);
+      toast('Opened Monthly Closeout A4 Print / Save PDF.');
+    });
+    root.querySelector('#mcSendWaBtn')?.addEventListener('click', async () => {
+      const waVal = (root.querySelector('#mcOwnerWa')?.value || '').trim();
+      if (waVal) { state.ownerWhatsApp = waVal; saveState(); }
+      const res = await window.MonthClose?.sendToOwnerWhatsApp(state, monthCloseLabel, toast);
+      if (res?.sent) {
+        monthCloseSentAt = new Date().toLocaleString('en-IN');
+        renderAll();
+      }
+    });
+    root.querySelector('#mcApproveChk')?.addEventListener('change', (e) => {
+      monthCloseApproved = e.target.checked;
+      const btn = root.querySelector('#mcApproveResetBtn');
+      if (btn) btn.disabled = !monthCloseApproved;
+    });
+    root.querySelector('#mcApproveResetBtn')?.addEventListener('click', () => {
+      if (!monthCloseApproved) return toast('Check the approval box first.');
+      if (!confirm(`Close "${monthCloseLabel}" and clear monthly Orders, Tours, Tickets, Chats, Electricians & Planner?\n\nDealers (${state.dealers.length}) and Stock (${state.products.length}) will be KEPT permanently.`)) return;
+      state.closedMonths = state.closedMonths || [];
+      state.closedMonths.unshift({
+        month: monthCloseLabel || 'Closed Month',
+        closedAt: new Date().toLocaleString('en-IN'),
+        ordersCleared: (state.orders || []).length,
+        toursCleared: (state.tours || []).length,
+        dealersKept: (state.dealers || []).length,
+        stockKept: (state.products || []).length
+      });
+      state.orders = [];
+      state.tours = [];
+      state.tickets = [];
+      state.triageItems = [];
+      state.whatsappChats = [];
+      state.plannerEvents = [];
+      state.electricians = [];
+      state.products.forEach((p) => { p.physicalQty = null; });
+      monthCloseApproved = false;
+      monthCloseSentAt = '';
+      saveState();
+      renderAll();
+      toast('Month closed! Dealers & Stock kept permanently — ready for the new month.');
+    });
+
     root.querySelector('#elecForm')?.addEventListener('submit', (e) => { e.preventDefault(); const fd = new FormData(e.target); state.electricians.unshift({ id: 'E-' + (200 + state.electricians.length + 1), name: fd.get('name'), phone: fd.get('phone'), area: fd.get('place'), specialty: 'Wiring', addedBy: currentRole().name, status: 'Active' }); saveState(); renderAll(); toast('Electrician registered!'); });
     root.querySelectorAll('[data-resolve-tkt]').forEach((b) => b.onclick = () => { state.tickets[Number(b.dataset.resolveTkt)].status = 'Resolved'; saveState(); renderAll(); });
     root.querySelectorAll('[data-toggle-pin]').forEach((b) => b.onclick = () => { revealedPins[b.dataset.togglePin] = !revealedPins[b.dataset.togglePin]; renderAll(); });
@@ -1038,21 +1224,13 @@
       if (activeRoleId === r.id) activeRoleId = 'owner';
       saveState(); renderAll(); toast(`Deleted ${r.name}`);
     });
-    root.querySelector('#clearBlankDataBtn')?.addEventListener('click', () => {
-      if (!confirm('Clear ALL dealers, stock items, orders, tours, and electricians so the app is blank and ready for fresh Tally files?')) return;
-      state.dealers = []; state.products = []; state.orders = []; state.tours = []; state.electricians = []; state.tickets = []; state.triageItems = [];
-      saveState(); activeView = 'tally'; renderAll(); toast('All data cleared! Ready for fresh Tally import.');
-    });
-    root.querySelector('#resetDefaultDataBtn')?.addEventListener('click', () => {
-      if (!confirm('Reset the app back to fresh default sample data?')) return;
-      localStorage.removeItem(STORAGE_KEY);
-      window.location.reload();
-    });
+    root.querySelector('#clearBlankDataBtn')?.addEventListener('click', () => clearAllDataFresh(false));
+    root.querySelector('#resetDefaultDataBtn')?.addEventListener('click', () => enterDemoMode());
   }
 
   function renderAll() {
-    renderNav(); renderRoleSelect(); renderHeader();
-    const map = { dashboard: renderDashboard, orderform: renderOrderForm, orders: renderOrders, tours: renderTours, voice: renderVoice, dealers: renderDealers, godown: renderGodown, whatsapp: renderWhatsApp, tally: renderTally, electricians: renderElectricians, service: renderService, team: renderTeam, planner: renderPlanner };
+    renderNav(); renderRoleSelect(); renderHeader(); refreshDemoUI();
+    const map = { dashboard: renderDashboard, orderform: renderOrderForm, orders: renderOrders, tours: renderTours, voice: renderVoice, dealers: renderDealers, godown: renderGodown, whatsapp: renderWhatsApp, tally: renderTally, monthclose: renderMonthClose, electricians: renderElectricians, service: renderService, team: renderTeam, planner: renderPlanner };
     document.getElementById('viewRoot').innerHTML = (map[activeView] || renderDashboard)();
     bindViewEvents(document.getElementById('viewRoot'));
   }
@@ -1168,7 +1346,152 @@
     document.getElementById('syncLabel').textContent = `Synced · ${countdown}s`;
   }, 1000);
 
+  // Topbar Demo Mode & One-Button Clear All Data
+  document.getElementById('demoModeBtn')?.addEventListener('click', () => {
+    if (state.isDemoMode) clearAllDataFresh(false);
+    else enterDemoMode();
+  });
+  document.getElementById('exitDemoBannerBtn')?.addEventListener('click', () => clearAllDataFresh(false));
+  document.getElementById('topClearAllBtn')?.addEventListener('click', () => clearAllDataFresh(false));
+
+  // Voice Command Dictation Modal
+  const vcModal = document.getElementById('voiceCmdModal');
+  const vcInput = document.getElementById('vcInput');
+  const vcStatus = document.getElementById('vcStatus');
+  const vcPreviewBox = document.getElementById('vcPreviewBox');
+  const vcPreviewText = document.getElementById('vcPreviewText');
+  const vcApplyBtn = document.getElementById('vcApplyBtn');
+  const vcUndoBtn = document.getElementById('vcUndoBtn');
+  const vcMicBtn = document.getElementById('vcMicBtn');
+
+  function showVcPreview(cmd) {
+    pendingVoiceCmd = cmd;
+    vcPreviewBox.style.display = 'block';
+    vcPreviewText.textContent = cmd.summary;
+    const canApply = ['navigate', 'search_product', 'update_stock', 'update_dealer_phone', 'add_planner', 'draft_order', 'clear_all', 'load_demo'].includes(cmd.type);
+    vcApplyBtn.style.display = canApply ? 'inline-flex' : 'none';
+    vcApplyBtn.textContent = cmd.danger ? '⚠ Confirm Clear All' : (cmd.needsConfirm ? '✓ Apply Change' : '→ Go');
+  }
+
+  function applyVoiceCmd(cmd) {
+    if (!cmd) return;
+    if (cmd.type === 'navigate') {
+      if (!canAccess(cmd.view)) return toast(`Restricted: ${currentRole().label} cannot open that view.`);
+      activeView = cmd.view;
+      vcModal.style.display = 'none';
+      renderAll();
+      toast(cmd.summary);
+      return;
+    }
+    if (cmd.type === 'search_product') {
+      stockSearchQuery = cmd.query;
+      if (canAccess('godown')) activeView = 'godown';
+      vcModal.style.display = 'none';
+      renderAll();
+      toast(cmd.summary);
+      return;
+    }
+    if (cmd.type === 'clear_all') {
+      vcModal.style.display = 'none';
+      clearAllDataFresh(false);
+      return;
+    }
+    if (cmd.type === 'load_demo') {
+      vcModal.style.display = 'none';
+      enterDemoMode();
+      return;
+    }
+    // Snapshot for Undo before any record edit
+    const snapshot = JSON.stringify(state);
+    if (cmd.type === 'update_stock') {
+      const p = state.products.find((x) => x.sku === cmd.sku);
+      if (!p) return toast('Product not found.');
+      p.physicalQty = cmd.newQty;
+      activeView = canAccess('godown') ? 'godown' : activeView;
+    } else if (cmd.type === 'update_dealer_phone') {
+      const d = state.dealers.find((x) => x.id === cmd.dealerId);
+      if (!d) return toast('Dealer not found.');
+      d.phone = cmd.newPhone;
+      activeView = canAccess('dealers') ? 'dealers' : activeView;
+    } else if (cmd.type === 'add_planner') {
+      state.plannerEvents.unshift({
+        id: 'PL-' + Date.now().toString().slice(-4),
+        date: new Date().toISOString().slice(0, 10),
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        type: 'Voice Note',
+        title: cmd.title
+      });
+      activeView = canAccess('planner') ? 'planner' : activeView;
+    } else if (cmd.type === 'draft_order') {
+      draftIsNewDealer = false;
+      draftOrderLines = [{ sku: cmd.sku, qty: cmd.qty }];
+      activeView = canAccess('orderform') ? 'orderform' : activeView;
+    }
+    lastVoiceUndo = snapshot;
+    if (vcUndoBtn) vcUndoBtn.style.display = 'inline-flex';
+    saveState();
+    pendingVoiceCmd = null;
+    vcPreviewBox.style.display = 'none';
+    vcModal.style.display = 'none';
+    renderAll();
+    toast('Applied: ' + cmd.summary);
+  }
+
+  document.getElementById('voiceCmdOpenBtn')?.addEventListener('click', () => {
+    if (vcModal) vcModal.style.display = 'flex';
+    if (vcPreviewBox) vcPreviewBox.style.display = 'none';
+    if (vcInput) vcInput.focus();
+  });
+  document.getElementById('voiceCmdCloseBtn')?.addEventListener('click', () => {
+    window.VoiceCommands?.stopListening();
+    if (vcModal) vcModal.style.display = 'none';
+  });
+  vcMicBtn?.addEventListener('click', () => {
+    const lang = document.getElementById('vcLangSelect')?.value || 'en-IN';
+    window.VoiceCommands?.startListening(
+      lang,
+      (transcript, isFinal) => {
+        if (vcInput) vcInput.value = transcript;
+        if (isFinal) {
+          const cmd = window.VoiceCommands.parseCommand(transcript, state, activeRoleId, currentRole().name);
+          showVcPreview(cmd);
+        }
+      },
+      (listening, st) => {
+        if (vcStatus) vcStatus.textContent = st;
+        if (vcMicBtn) vcMicBtn.textContent = listening ? '⏹ Listening...' : '🎤 Start Dictating';
+      }
+    );
+  });
+  document.getElementById('vcParseBtn')?.addEventListener('click', () => {
+    const txt = (vcInput?.value || '').trim();
+    const cmd = window.VoiceCommands?.parseCommand(txt, state, activeRoleId, currentRole().name);
+    if (cmd) showVcPreview(cmd);
+  });
+  vcInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const cmd = window.VoiceCommands?.parseCommand(vcInput.value.trim(), state, activeRoleId, currentRole().name);
+      if (cmd) showVcPreview(cmd);
+    }
+  });
+  vcApplyBtn?.addEventListener('click', () => applyVoiceCmd(pendingVoiceCmd));
+  document.getElementById('vcCancelPreviewBtn')?.addEventListener('click', () => {
+    pendingVoiceCmd = null;
+    if (vcPreviewBox) vcPreviewBox.style.display = 'none';
+  });
+  vcUndoBtn?.addEventListener('click', () => {
+    if (!lastVoiceUndo) return;
+    replaceStateInPlace(JSON.parse(lastVoiceUndo));
+    lastVoiceUndo = null;
+    vcUndoBtn.style.display = 'none';
+    saveState();
+    renderAll();
+    toast('Undid last voice command.');
+  });
+
   refreshCloudBtn();
   renderAll();
 })();
+
 
