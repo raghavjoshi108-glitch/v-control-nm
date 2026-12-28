@@ -109,11 +109,111 @@ window.TallyParser = (function () {
     };
   }
 
+  function parseAnyDate(str) {
+    const s = cleanText(str);
+    if (!s) return null;
+    if (/^\d{8}$/.test(s)) {
+      const d = new Date(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8)));
+      return isNaN(d.getTime()) ? null : d;
+    }
+    const dmy = s.match(/^(\d{1,2})[-/\s]([A-Za-z]{3,}|\d{1,2})[-/\s](\d{2,4})$/);
+    if (dmy) {
+      const day = Number(dmy[1]);
+      const monMap = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+      const mon = isNaN(Number(dmy[2])) ? monMap[dmy[2].slice(0, 3).toLowerCase()] : Number(dmy[2]) - 1;
+      let yr = Number(dmy[3]);
+      if (yr < 100) yr += 2000;
+      if (mon != null && mon >= 0 && mon <= 11) {
+        const d = new Date(yr, mon, day);
+        return isNaN(d.getTime()) ? null : d;
+      }
+    }
+    const parsed = new Date(s);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function computeOverdueFromDate(dateStr) {
+    const d = parseAnyDate(dateStr);
+    if (!d) return 0;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    d.setHours(0, 0, 0, 0);
+    const diff = Math.floor((today.getTime() - d.getTime()) / 86400000);
+    return diff > 0 ? diff : 0;
+  }
+
+  function normalizeDueDateLabel(dateStr) {
+    const d = parseAnyDate(dateStr);
+    if (!d) return cleanText(dateStr);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function isValidGstin(gstin) {
+    const g = String(gstin || '').trim().toUpperCase().replace(/\s+/g, '');
+    return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g);
+  }
+
+  function isValidPhone(phone) {
+    const digits = String(phone || '').replace(/\D/g, '');
+    return digits.length >= 10;
+  }
+
+  function isValidAddress(addr) {
+    const a = String(addr || '').trim();
+    if (!a || a === '—' || a === '-' || a.toLowerCase() === 'n/a') return false;
+    return a.length >= 3;
+  }
+
+  function validateDealer(dealer) {
+    const gstin = String(dealer?.gstin || '').trim().toUpperCase().replace(/\s+/g, '');
+    const phone = String(dealer?.phone || '').trim();
+    const address = String(dealer?.address || dealer?.city || '').trim();
+    const missing = [];
+    if (!gstin || gstin === '—' || gstin === '-') {
+      missing.push('GSTIN');
+    } else if (!isValidGstin(gstin)) {
+      missing.push('GSTIN (invalid 15-char format)');
+    }
+    if (!phone) {
+      missing.push('Phone');
+    } else if (!isValidPhone(phone)) {
+      missing.push('Phone (need 10+ digits)');
+    }
+    if (!isValidAddress(address)) {
+      missing.push('Address');
+    }
+    return {
+      valid: missing.length === 0,
+      missing,
+      gstin,
+      phone,
+      address
+    };
+  }
+
+  function extractAddressFromNode(node) {
+    const parts = [];
+    const addrNodes = node.getElementsByTagName('ADDRESS');
+    for (let i = 0; i < addrNodes.length; i++) {
+      const t = cleanText(addrNodes[i].textContent);
+      if (t && !parts.includes(t)) parts.push(t);
+    }
+    const city = firstText(node, ['CITY']);
+    if (city && !parts.some((p) => p.toLowerCase().includes(city.toLowerCase()))) parts.push(city);
+    const pin = firstText(node, ['PINCODE', 'PIN']);
+    if (pin && !parts.some((p) => p.includes(pin))) parts.push(pin);
+    const stateName = firstText(node, ['STATENAME']);
+    if (parts.length && stateName && !parts.some((p) => p.toLowerCase().includes(stateName.toLowerCase()))) parts.push(stateName);
+    return parts.join(', ');
+  }
+
   function aggregateBillsIntoLedgers(res) {
     if (!res.bills.length || res.ledgers.length > 0) return;
     const byParty = new Map();
     for (const b of res.bills) {
       const key = b.party.toLowerCase();
+      const computedOd = b.overdueDays > 0 ? b.overdueDays : computeOverdueFromDate(b.dueDate);
+      const normDue = normalizeDueDateLabel(b.dueDate);
       if (!byParty.has(key)) {
         byParty.set(key, {
           name: b.party,
@@ -123,9 +223,11 @@ window.TallyParser = (function () {
           closingBalance: 0,
           creditDays: 30,
           overdueDays: 0,
+          dueDate: normDue || '',
           phone: '',
           gstin: '',
-          city: 'Karnataka',
+          address: '',
+          city: '',
           billCount: 0,
           source: res.format
         });
@@ -133,7 +235,8 @@ window.TallyParser = (function () {
       const d = byParty.get(key);
       d.due += b.pending;
       d.closingBalance = -d.due;
-      d.overdueDays = Math.max(d.overdueDays, b.overdueDays || 0);
+      d.overdueDays = Math.max(d.overdueDays, computedOd || 0);
+      if (normDue && (!d.dueDate || normDue < d.dueDate)) d.dueDate = normDue;
       d.billCount += 1;
     }
     res.ledgers = [...byParty.values()];
@@ -195,8 +298,10 @@ window.TallyParser = (function () {
         const ref = firstText(bf, ['BILLREF', 'BILLNAME']) || `BILL-${i + 1}`;
         const date = formatTallyDate(firstText(bf, ['BILLDATE', 'DATE']));
         const pending = billCl[i] ? Math.abs(parseTallyNumber(billCl[i].textContent)) : 0;
-        const dueDate = billDue[i] ? cleanText(billDue[i].textContent) : '';
-        const overdueDays = billOverdue[i] ? Math.max(0, parseInt(String(billOverdue[i].textContent).match(/\d+/)?.[0] || '0', 10)) : 0;
+        const dueDateRaw = billDue[i] ? cleanText(billDue[i].textContent) : firstText(bf, ['BILLDUE', 'DUEON', 'DUEDATE']);
+        const dueDate = normalizeDueDateLabel(dueDateRaw);
+        const explicitOd = billOverdue[i] ? Math.max(0, parseInt(String(billOverdue[i].textContent).match(/\d+/)?.[0] || '0', 10)) : 0;
+        const overdueDays = explicitOd > 0 ? explicitOd : computeOverdueFromDate(dueDateRaw);
         if (party) {
           res.bills.push({ ref, date, party, pending, dueDate, overdueDays, source: 'GrpBills XML' });
         }
@@ -215,6 +320,9 @@ window.TallyParser = (function () {
       const closingNum = parseTallyNumber(closingRaw);
       const creditDaysRaw = firstText(node, ['BILLCREDITPERIOD', 'CREDITPERIOD']);
       const creditDays = parseInt(creditDaysRaw.match(/\d+/)?.[0] || '30', 10);
+      const address = extractAddressFromNode(node);
+      const dueDateRaw = firstText(node, ['BILLDUE', 'DUEON', 'DUEDATE']);
+      const dueDate = normalizeDueDateLabel(dueDateRaw);
       res.ledgers.push({
         name,
         parent,
@@ -222,10 +330,12 @@ window.TallyParser = (function () {
         openingBalance: parseTallyNumber(firstText(node, ['OPENINGBALANCE'])),
         closingBalance: closingNum,
         creditDays,
-        overdueDays: 0,
+        dueDate,
+        overdueDays: computeOverdueFromDate(dueDateRaw),
         phone: extractPhoneFromNode(node),
         gstin: firstText(node, ['PARTYGSTIN', 'GSTIN', 'INCOMETAXNUMBER']),
-        city: firstText(node, ['STATENAME', 'CITY', 'ADDRESS']) || 'Karnataka',
+        address,
+        city: address || firstText(node, ['CITY', 'STATENAME']) || '',
         source: 'Master XML'
       });
     }
@@ -489,7 +599,11 @@ window.TallyParser = (function () {
     const iDate = idx(['date']);
     const iType = idx(['vch type', 'voucher type', 'type']);
     const iCity = idx(['city', 'place', 'state', 'area']);
-    const iPhone = idx(['phone', 'mobile', 'contact']);
+    const iAddr = idx(['address', 'street', 'addr', 'location']);
+    const iPhone = idx(['phone', 'mobile', 'contact', 'whatsapp']);
+    const iGstin = idx(['gstin', 'gst no', 'gst number', 'gst', 'party gst']);
+    const iDueDate = idx(['due on', 'due date', 'duedate', 'bill due']);
+    const iOverdue = idx(['overdue', 'over due', 'days overdue', 'ageing']);
     const iGodown = idx(['godown', 'warehouse']);
     const iUnit = idx(['unit', 'uom']);
 
@@ -517,11 +631,16 @@ window.TallyParser = (function () {
         });
       } else if (party) {
         const due = Math.abs(parseTallyNumber(get(iDebit) || get(iCredit) || get(iAmt) || get(iQty)));
+        const dueDateRaw = get(iDueDate);
+        const dueDate = normalizeDueDateLabel(dueDateRaw);
+        const explicitOd = get(iOverdue) ? Math.max(0, parseInt(get(iOverdue).match(/\d+/)?.[0] || '0', 10)) : 0;
+        const overdueDays = explicitOd > 0 ? explicitOd : computeOverdueFromDate(dueDateRaw);
+        const addr = [get(iAddr), get(iCity)].filter(Boolean).join(', ');
         res.ledgers.push({
           name: party, parent: 'Sundry Debtors', due,
           openingBalance: 0, closingBalance: -due,
-          creditDays: 30, overdueDays: 0,
-          phone: get(iPhone), gstin: '', city: get(iCity) || 'Karnataka',
+          creditDays: 30, dueDate, overdueDays,
+          phone: get(iPhone), gstin: get(iGstin), address: addr, city: addr || '',
           source: sourceLabel
         });
       }
@@ -617,5 +736,9 @@ window.TallyParser = (function () {
     return `<?xml version="1.0" encoding="UTF-8"?><ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>All Masters</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>V-CONTROL (NM)</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA>${ledgerMsgs}${stockMsgs}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
   }
 
-  return { parse, parseArrayBuffer, decodeBuffer, sanitizeTallyXML, parseTallyNumber, exportToTallyXML, detectFormat };
+  return {
+    parse, parseArrayBuffer, decodeBuffer, sanitizeTallyXML, parseTallyNumber,
+    exportToTallyXML, detectFormat,
+    validateDealer, isValidGstin, isValidPhone, isValidAddress, computeOverdueFromDate
+  };
 })();

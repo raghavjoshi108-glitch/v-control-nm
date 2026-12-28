@@ -663,46 +663,107 @@
   }
 
   function renderTally() {
-    const withPhone = state.dealers.filter((d) => String(d.phone || '').replace(/\D/g, '').length >= 7).length;
-    const withGstin = state.dealers.filter((d) => String(d.gstin || '').trim().length >= 10).length;
+    const withPhone = state.dealers.filter((d) => window.TallyParser?.isValidPhone ? window.TallyParser.isValidPhone(d.phone) : String(d.phone || '').replace(/\D/g, '').length >= 10).length;
+    const withGstin = state.dealers.filter((d) => window.TallyParser?.isValidGstin ? window.TallyParser.isValidGstin(d.gstin) : String(d.gstin || '').trim().length >= 15).length;
+    const withAddr = state.dealers.filter((d) => window.TallyParser?.isValidAddress ? window.TallyParser.isValidAddress(d.address || d.city) : Boolean((d.address || d.city || '').trim())).length;
     const withDue = state.dealers.filter((d) => Number(d.due || 0) > 0).length;
     const step1Done = state.dealers.length > 0 && (withPhone > 0 || withGstin > 0);
     const step2Done = withDue > 0;
 
-    const sampleRows = lastParsedTally && lastParsedTally.ledgers.length
-      ? `<div style="margin-top:10px;max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px;">
-          <div style="font-weight:700;margin-bottom:4px;color:#00B87C;">Preview (first ${Math.min(10, lastParsedTally.ledgers.length)} of ${lastParsedTally.ledgers.length} ledgers):</div>
-          ${lastParsedTally.ledgers.slice(0, 10).map((l) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);"><span>${esc(l.name)} ${l.phone ? `<small class="mono" style="color:#00B87C;">(${esc(l.phone)})</small>` : ''}</span><span class="mono">${inr(l.due)}</span></div>`).join('')}
-        </div>`
-      : '';
-    const parsedHtml = lastParsedTally ? `<div class="card" style="margin-top:12px;border-color:${lastParsedTally.rawCount > 0 ? 'var(--primary)' : 'var(--warn)'};">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div><strong>${esc(lastParsedTally.format)}</strong> · <span class="mono">${esc(lastParsedTally.fileName)}</span> ${lastParsedTally.fileSize ? `(${(lastParsedTally.fileSize / 1024).toFixed(1)} KB)` : ''}<br/>
-        ${lastParsedTally.ledgers.length} ledgers, ${lastParsedTally.bills?.length || 0} bills, ${lastParsedTally.stockItems.length} stock items, ${lastParsedTally.vouchers.length} vouchers</div>
-        ${lastParsedTally.rawCount > 0 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="mergeTallyBtn" type="button">Smart Merge (Keep Phones &amp; GSTIN)</button><button class="btn btn-sm" id="replaceTallyBtn" type="button">Replace All &amp; Load</button></div>` : ''}
-      </div>
-      ${sampleRows}
-      ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
-      ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
-    </div>` : '';
+    let parsedHtml = '';
+    if (lastParsedTally) {
+      const validate = (l) => window.TallyParser?.validateDealer
+        ? window.TallyParser.validateDealer(l)
+        : { valid: !!(l.gstin && l.phone && (l.address || l.city)), missing: [] };
+
+      const indexed = (lastParsedTally.ledgers || []).map((l, idx) => ({ l, idx, v: validate(l) }));
+      const readyList = indexed.filter((x) => !x.l._skipped && x.v.valid);
+      const incompleteList = indexed.filter((x) => !x.l._skipped && !x.v.valid);
+      const skippedCount = indexed.filter((x) => x.l._skipped).length;
+
+      const readyRows = readyList.length
+        ? `<div style="margin-top:10px;border:1px solid rgba(0,184,124,0.35);border-radius:8px;padding:10px;background:rgba(0,184,124,0.05);">
+            <div style="font-weight:700;margin-bottom:6px;color:#00B87C;font-size:12px;">✅ Ready to Load (${readyList.length} verified dealers — GSTIN + Phone + Address valid)</div>
+            <div class="table-wrap" style="max-height:220px;overflow-y:auto;"><table>
+              <thead><tr><th>Dealer</th><th>GSTIN</th><th>Phone</th><th>Address</th><th>Due</th><th>Due Date / Overdue</th></tr></thead>
+              <tbody>${readyList.slice(0, 50).map(({ l }) => `<tr>
+                <td><strong>${esc(l.name)}</strong>${l._autofilled ? ' <span class="badge b-info" style="font-size:9px;">AUTO-FILLED</span>' : ''}</td>
+                <td class="mono" style="font-size:11px;">${esc(l.gstin)}</td>
+                <td class="mono" style="font-size:11px;">${esc(l.phone)}</td>
+                <td style="font-size:11px;">${esc(l.address || l.city)}</td>
+                <td class="mono">${inr(l.due)}</td>
+                <td class="mono" style="font-size:11px;">${l.dueDate ? esc(l.dueDate) : '—'} ${l.overdueDays > 0 ? `<span class="badge b-danger">${l.overdueDays}d</span>` : ''}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>
+          </div>`
+        : (indexed.length ? `<div style="margin-top:10px;padding:10px;border-radius:8px;border:1px solid rgba(244,63,94,0.4);color:#FDA4AF;font-size:12px;">No dealers are ready yet — every dealer in this file is missing required details (GSTIN, Phone, or Address). Fill them below or re-export Master.xml from Tally with contact &amp; GST details.</div>` : '');
+
+      const incompleteRows = incompleteList.length
+        ? `<div style="margin-top:10px;border:1px solid rgba(242,169,0,0.45);border-radius:8px;padding:10px;background:rgba(242,169,0,0.05);">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <strong style="color:#FDE68A;font-size:12px;">⚠ Incomplete / Blocked Dealers (${incompleteList.length}) — Fix manually, skip, or export CSV to update in Tally</strong>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="exportIncompleteCsvBtn" type="button">Export Incomplete CSV</button>
+                <button class="btn btn-sm" id="skipAllIncompleteBtn" type="button">Skip All Incomplete</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
+              ${incompleteList.map(({ l, idx, v }) => `
+                <div style="border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:9px;background:rgba(10,13,18,0.6);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+                    <div><strong>${esc(l.name)}</strong> <span class="mono" style="font-size:11px;color:#F2A900;">Due: ${inr(l.due)}</span> ${l.dueDate ? `<small class="mono" style="color:var(--text-muted);">· Due Date: ${esc(l.dueDate)}</small>` : ''} ${l.overdueDays > 0 ? `<span class="badge b-danger">${l.overdueDays}d overdue</span>` : ''}</div>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">${v.missing.map((m) => `<span class="badge b-danger" style="font-size:10px;">Missing: ${esc(m)}</span>`).join('')}</div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;align-items:center;">
+                    <input data-fix-gstin="${idx}" value="${esc(l.gstin || '')}" placeholder="15-char GSTIN" style="padding:5px 7px;font-size:11px;" />
+                    <input data-fix-phone="${idx}" value="${esc(l.phone || '')}" placeholder="10+ digit Phone" style="padding:5px 7px;font-size:11px;" />
+                    <input data-fix-addr="${idx}" value="${esc(l.address || l.city || '')}" placeholder="Address / City" style="padding:5px 7px;font-size:11px;" />
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn btn-primary btn-sm" data-fix-save="${idx}" type="button" style="flex:1;">Save</button>
+                      <button class="btn btn-sm" data-fix-skip="${idx}" type="button">Skip</button>
+                    </div>
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>`
+        : '';
+
+      const canCommit = readyList.length > 0 || (lastParsedTally.stockItems || []).length > 0;
+      parsedHtml = `<div class="card" style="margin-top:12px;border-color:${canCommit ? '#00B87C' : 'var(--warn)'};">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <strong>${esc(lastParsedTally.format)}</strong> · <span class="mono">${esc(lastParsedTally.fileName)}</span> ${lastParsedTally.fileSize ? `(${(lastParsedTally.fileSize / 1024).toFixed(1)} KB)` : ''}<br/>
+            <span class="mono" style="font-size:12px;">✅ ${readyList.length} Valid Dealers · ⚠ ${incompleteList.length} Incomplete · ⏭ ${skippedCount} Skipped · ${lastParsedTally.bills?.length || 0} Bills · ${lastParsedTally.stockItems.length} Stock Items</span>
+          </div>
+          ${canCommit ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="mergeTallyBtn" type="button">Accept &amp; Merge Valid Only (${readyList.length})</button>
+            <button class="btn btn-sm" id="replaceTallyBtn" type="button">Replace With Valid Only (${readyList.length})</button>
+          </div>` : ''}
+        </div>
+        ${readyRows}
+        ${incompleteRows}
+        ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
+        ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
+      </div>`;
+    }
 
     return `<div style="display:flex;flex-direction:column;gap:14px;">
       <!-- 2-Step Guided Workflow -->
       <div class="grid-2">
         <div class="card" style="border-left:3px solid ${step1Done ? '#00B87C' : '#F2A900'};">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong style="font-size:13px;">Step 1: Dealer Master List</strong>
+            <strong style="font-size:13px;">Step 1: Dealer Master List (Strict Check)</strong>
             <span class="badge ${step1Done ? 'b-ok' : 'b-warn'}">${step1Done ? 'LOADED' : 'REQUIRED FIRST'}</span>
           </div>
-          <p style="margin:0 0 6px;font-size:12px;color:var(--text-muted);">Upload Tally <strong>Master.xml</strong> (or Dealer List Excel/CSV) containing <strong>Dealer Name, Phone Number, GSTIN, City</strong>.</p>
-          <div class="mono" style="font-size:11px;color:#00B87C;">Current: ${state.dealers.length} dealers · ${withPhone} phones · ${withGstin} GSTIN</div>
+          <p style="margin:0 0 6px;font-size:12px;color:var(--text-muted);">Only dealers with valid <strong>GSTIN + Phone (10+ digits) + Address</strong> are auto-accepted. Missing details appear below to fill manually or skip.</p>
+          <div class="mono" style="font-size:11px;color:#00B87C;">Current: ${state.dealers.length} dealers · ${withGstin} GSTIN · ${withPhone} phones · ${withAddr} addresses</div>
         </div>
         <div class="card" style="border-left:3px solid ${step2Done ? '#00B87C' : '#38BDF8'};">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
             <strong style="font-size:13px;">Step 2: Outstanding / Bills / Stock</strong>
             <span class="badge ${step2Done ? 'b-ok' : 'b-info'}">${step2Done ? 'SYNCED' : 'NEXT STEP'}</span>
           </div>
-          <p style="margin:0 0 6px;font-size:12px;color:var(--text-muted);">Upload <strong>GrpSum.xml / .json / .xlsx</strong> or <strong>GrpBills.xml</strong> (Sundry Debtors &amp; subgroups). Automatically keeps Phone &amp; GSTIN from Step 1!</p>
+          <p style="margin:0 0 6px;font-size:12px;color:var(--text-muted);">Upload <strong>GrpSum.xml / .json / .xlsx</strong> or <strong>GrpBills.xml</strong>. Reads <strong>due amounts, due dates &amp; overdue days</strong> while auto-filling saved GSTIN, Phone &amp; Address.</p>
           <div class="mono" style="font-size:11px;color:#F2A900;">Current: ${withDue} dealers with dues loaded</div>
         </div>
       </div>
@@ -712,10 +773,10 @@
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.6.0</span></h3><small style="color:var(--text-muted)">Sundry Debtors, Bills Receivable, Masters &amp; Stock Items (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
-        <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (Contacts/GSTIN) → Step 2: GrpSum / GrpBills (Dues/Overdue)</small></label>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.7.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+        <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
-        <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>
+        <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
     </div>`;
   }
 
@@ -1080,35 +1141,123 @@
         }
       }
       combined.rawCount = combined.ledgers.length + combined.bills.length + combined.stockItems.length + combined.vouchers.length;
+      autofillLedgersFromKnown(combined);
       lastParsedTally = combined;
       e.target.value = '';
       renderAll();
-      toast(combined.rawCount > 0 ? `Parsed ${combined.rawCount} records from ${files.length} file(s)` : `Read ${files.length} file(s) — check warning/snippet`);
+      toast(combined.rawCount > 0 ? `Parsed & validated ${combined.rawCount} records from ${files.length} file(s)` : `Read ${files.length} file(s) — check warning/snippet`);
     });
-    root.querySelector('#parsePastedBtn')?.addEventListener('click', () => { lastParsedTally = window.TallyParser.parse(root.querySelector('#tallyPasteArea').value, 'pasted'); renderAll(); });
+    function autofillLedgersFromKnown(batch) {
+      // 1) Cross-merge within the same uploaded batch (e.g. Master.xml + GrpBills.xml dropped together)
+      const byName = new Map();
+      (batch.ledgers || []).forEach((l) => {
+        const k = String(l.name || '').trim().toLowerCase();
+        if (!k) return;
+        if (!byName.has(k)) { byName.set(k, l); return; }
+        const target = byName.get(k);
+        if (!target.gstin && l.gstin) target.gstin = l.gstin;
+        if (!target.phone && l.phone) target.phone = l.phone;
+        if (!(target.address || target.city) && (l.address || l.city)) { target.address = l.address || l.city; target.city = target.address; }
+        if (l.due > 0 && target.due === 0) target.due = l.due;
+        if (l.dueDate && !target.dueDate) target.dueDate = l.dueDate;
+        target.overdueDays = Math.max(Number(target.overdueDays || 0), Number(l.overdueDays || 0));
+        l._dup = true;
+      });
+      batch.ledgers = (batch.ledgers || []).filter((l) => !l._dup);
+
+      // 2) Auto-fill from already-saved non-demo dealers in the app (Step 1 -> Step 2!)
+      if (!state.isDemoMode && Array.isArray(state.dealers) && state.dealers.length) {
+        batch.ledgers.forEach((l) => {
+          const ex = state.dealers.find((d) => d.name.toLowerCase() === String(l.name || '').toLowerCase());
+          if (!ex) return;
+          let filled = false;
+          if (!l.gstin && ex.gstin && ex.gstin !== '—') { l.gstin = ex.gstin; filled = true; }
+          if (!l.phone && ex.phone) { l.phone = ex.phone; filled = true; }
+          if (!(l.address || l.city) && (ex.address || ex.city)) { l.address = ex.address || ex.city; l.city = l.address; filled = true; }
+          if (filled) l._autofilled = true;
+        });
+      }
+    }
+    root.querySelector('#parsePastedBtn')?.addEventListener('click', () => {
+      const parsed = window.TallyParser.parse(root.querySelector('#tallyPasteArea').value, 'pasted');
+      autofillLedgersFromKnown(parsed);
+      lastParsedTally = parsed;
+      renderAll();
+    });
+    root.querySelectorAll('[data-fix-save]').forEach((btn) => btn.onclick = () => {
+      const idx = Number(btn.dataset.fixSave);
+      const l = lastParsedTally?.ledgers?.[idx];
+      if (!l) return;
+      const g = (root.querySelector(`[data-fix-gstin="${idx}"]`)?.value || '').trim().toUpperCase();
+      const p = (root.querySelector(`[data-fix-phone="${idx}"]`)?.value || '').trim();
+      const a = (root.querySelector(`[data-fix-addr="${idx}"]`)?.value || '').trim();
+      l.gstin = g; l.phone = p; l.address = a; l.city = a;
+      const check = window.TallyParser?.validateDealer ? window.TallyParser.validateDealer(l) : { valid: true, missing: [] };
+      renderAll();
+      toast(check.valid ? `✅ ${l.name} is now verified & Ready to Load!` : `Still missing: ${check.missing.join(', ')}`);
+    });
+    root.querySelectorAll('[data-fix-skip]').forEach((btn) => btn.onclick = () => {
+      const idx = Number(btn.dataset.fixSkip);
+      if (lastParsedTally?.ledgers?.[idx]) {
+        lastParsedTally.ledgers[idx]._skipped = true;
+        renderAll();
+        toast('Skipped incomplete dealer.');
+      }
+    });
+    root.querySelector('#skipAllIncompleteBtn')?.addEventListener('click', () => {
+      if (!lastParsedTally) return;
+      let count = 0;
+      lastParsedTally.ledgers.forEach((l) => {
+        if (!l._skipped && !window.TallyParser.validateDealer(l).valid) { l._skipped = true; count += 1; }
+      });
+      renderAll();
+      toast(`Skipped ${count} incomplete dealer(s). Ready to load valid ones only.`);
+    });
+    root.querySelector('#exportIncompleteCsvBtn')?.addEventListener('click', () => {
+      if (!lastParsedTally) return;
+      const rows = [['Dealer Name', 'Missing / Invalid Info', 'GSTIN', 'Phone', 'Address', 'Due Amount', 'Due Date', 'Overdue Days']];
+      lastParsedTally.ledgers.forEach((l) => {
+        if (l._skipped) return;
+        const v = window.TallyParser.validateDealer(l);
+        if (!v.valid) {
+          rows.push([l.name, v.missing.join('; '), l.gstin || '', l.phone || '', l.address || l.city || '', l.due || 0, l.dueDate || '', l.overdueDays || 0]);
+        }
+      });
+      const csv = rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'v-control-nm-incomplete-dealers-fix-in-tally.csv';
+      a.click();
+      toast('Exported Incomplete Dealers CSV to fix in Tally & re-upload.');
+    });
     async function applyTallyImport(replaceMode) {
       if (!lastParsedTally) return;
       const batch = lastParsedTally;
+      const validLedgers = (batch.ledgers || []).filter((l) => !l._skipped && (!window.TallyParser?.validateDealer || window.TallyParser.validateDealer(l).valid));
+      const skippedIncomplete = (batch.ledgers || []).length - validLedgers.length;
       // STRICT SEPARATION: Never mix Demo / Sample data with real uploaded Tally files!
       if (state.isDemoMode) {
         const clean = window.createEmptyVControlState(state.roles, state.employeesList, state.ownerWhatsApp, state.closedMonths);
         replaceStateInPlace(clean);
         toast('Demo data cleared automatically before importing your real Tally file.');
       }
-      if (replaceMode && batch.ledgers.length) state.dealers = [];
+      if (replaceMode && validLedgers.length) state.dealers = [];
       if (replaceMode && batch.stockItems.length) state.products = [];
-      batch.ledgers.forEach((l) => {
+      validLedgers.forEach((l) => {
         const ex = state.dealers.find((d) => d.name.toLowerCase() === l.name.toLowerCase());
         const od = Number(l.overdueDays || 0);
         const risk = od > 30 || l.due > 250000 ? 'Critical' : od > 10 || l.due > 100000 ? 'High' : 'Healthy';
+        const addr = l.address || l.city || '';
         if (ex) {
           ex.due = l.due;
-          if (od) ex.overdueDays = od;
+          if (l.dueDate) ex.dueDate = l.dueDate;
+          if (od || l.dueDate) ex.overdueDays = od;
           if (l.phone) ex.phone = l.phone;
           if (l.gstin) ex.gstin = l.gstin;
+          if (addr) { ex.address = addr; ex.city = addr; }
           ex.risk = risk;
         } else {
-          state.dealers.push({ id: 'D-' + (100 + state.dealers.length + 1), name: l.name, city: l.city, pin: '', phone: l.phone || '', gstin: l.gstin || '—', creditLimit: 300000, due: l.due, overdueDays: od, risk, assignedEmployee: state.employeesList[0] || 'Rakesh Gowda' });
+          state.dealers.push({ id: 'D-' + (100 + state.dealers.length + 1), name: l.name, city: addr, address: addr, pin: '', phone: l.phone, gstin: l.gstin, creditLimit: 300000, due: l.due, dueDate: l.dueDate || '', overdueDays: od, risk, assignedEmployee: state.employeesList[0] || 'Rakesh Gowda' });
         }
       });
       batch.stockItems.forEach((s) => {
@@ -1117,14 +1266,15 @@
         else state.products.push({ sku: 'TLY-' + (state.products.length + 1), name: s.name, category: s.category, unit: s.unit, price: s.rate || 500, stock: s.qty, reorderLevel: 20, hsn: s.hsn || '8536', godown: s.godown });
       });
       saveState();
+      const cloudBatch = { ...batch, ledgers: validLedgers };
       if (window.VCONTROL_SUPABASE?.getSession?.()) {
-        try { await window.VCONTROL_SUPABASE.pushTallyImport(batch, batch.fileName); toast(replaceMode ? 'Replaced & synced to Supabase!' : 'Merged & synced to Supabase!'); }
+        try { await window.VCONTROL_SUPABASE.pushTallyImport(cloudBatch, batch.fileName); toast(`Loaded ${validLedgers.length} verified dealers (${skippedIncomplete} skipped) & synced!`); }
         catch (err) { toast('Loaded locally (cloud warning: ' + err.message + ')'); }
       } else {
-        toast(replaceMode ? `Loaded ${batch.ledgers.length} real dealers & ${batch.stockItems.length} items!` : 'Merged Tally Prime data locally!');
+        toast(`Loaded ${validLedgers.length} verified dealers (${skippedIncomplete} incomplete skipped) & ${batch.stockItems.length} stock items!`);
       }
       lastParsedTally = null;
-      if (batch.ledgers.length && canAccess('dealers')) activeView = 'dealers';
+      if (validLedgers.length && canAccess('dealers')) activeView = 'dealers';
       else if (batch.stockItems.length && canAccess('godown')) activeView = 'godown';
       renderAll();
     }
