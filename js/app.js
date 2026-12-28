@@ -559,6 +559,7 @@
 
   function renderDealers() {
     const isSales = activeRoleId === 'sales';
+    const isOwner = activeRoleId === 'owner';
     const visibleEmpNames = isSales
       ? [currentRole().name]
       : [...new Set([...state.employeesList, ...state.dealers.map((d) => d.assignedEmployee).filter(Boolean)])];
@@ -566,12 +567,12 @@
     const groups = visibleEmpNames.map((empName) => {
       const dealers = state.dealers.filter((d) => d.assignedEmployee === empName);
       const totalDue = dealers.reduce((s, d) => s + Number(d.due || 0), 0);
-      return { empName, dealers, totalDue };
+      return { empName, dealers, totalDue, isRealEmp: true };
     });
 
     const unassigned = isSales ? [] : state.dealers.filter((d) => !d.assignedEmployee || !visibleEmpNames.includes(d.assignedEmployee));
     if (unassigned.length) {
-      groups.push({ empName: 'Unassigned Dealers', dealers: unassigned, totalDue: unassigned.reduce((s, d) => s + Number(d.due || 0), 0) });
+      groups.push({ empName: 'Unassigned Dealers', dealers: unassigned, totalDue: unassigned.reduce((s, d) => s + Number(d.due || 0), 0), isRealEmp: false });
     }
 
     const phoneHtml = (phone) => {
@@ -583,43 +584,83 @@
       </div>`;
     };
 
+    const createEmpCard = isOwner ? `
+      <div class="card" style="border-left:3px solid #00B87C;">
+        <h3 style="margin:0 0 6px;font-size:15px;">+ Create Employee</h3>
+        <small style="color:var(--text-muted);display:block;margin-bottom:10px;">Add a new field employee. Optionally enter a <strong>User ID &amp; Password</strong> to create their login account at the same time.</small>
+        <form id="createEmpForm" class="grid-4">
+          <input name="empName" required placeholder="Employee Name (e.g. Mahesh K)" />
+          <input name="empUserId" placeholder="User ID (optional, e.g. mahesh@nm)" />
+          <input name="empPass" placeholder="Password (optional, min 4)" />
+          <button class="btn btn-primary" type="submit">+ Add Employee</button>
+        </form>
+      </div>` : '';
+
     return `<div style="display:flex;flex-direction:column;gap:14px;">
+      ${createEmpCard}
       <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div>
           <h3 style="margin:0;font-size:15px;">${isSales ? 'My Assigned Dealers (' + esc(currentRole().name) + ')' : 'Employees &amp; Linked Dealers'}</h3>
-          <small style="color:var(--text-muted);">${isSales ? 'Privacy enforced: showing only dealers assigned under you.' : 'Employee-first hierarchy — tap any dealer phone to call or WhatsApp.'}</small>
+          <small style="color:var(--text-muted);">${isSales ? 'Privacy enforced: showing only dealers assigned under you.' : 'Assign existing dealers or add new dealers directly inside any employee window.'}</small>
         </div>
-        <span class="badge b-info mono">${state.dealers.length} Total Dealers</span>
+        <span class="badge b-info mono">${state.employeesList.length} Employees · ${state.dealers.length} Dealers</span>
       </div>
-      ${groups.map((g) => `
+      ${groups.map((g, gi) => {
+        const otherDealers = isOwner && g.isRealEmp ? state.dealers.filter((d) => d.assignedEmployee !== g.empName) : [];
+        const assignBar = isOwner && g.isRealEmp ? `
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;padding:10px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid var(--border);">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select data-assign-sel="${gi}" style="flex:1;min-width:200px;font-size:12px;padding:5px 8px;">
+                <option value="">-- Pick existing dealer to move under ${esc(g.empName)} --</option>
+                ${otherDealers.map((d) => `<option value="${state.dealers.indexOf(d)}">${esc(d.name)} ${d.assignedEmployee ? '(' + esc(d.assignedEmployee) + ')' : '(Unassigned)'}</option>`).join('')}
+              </select>
+              <button class="btn btn-sm" data-assign-btn="${gi}" data-assign-emp="${esc(g.empName)}" type="button" ${otherDealers.length ? '' : 'disabled'}>+ Assign Existing</button>
+              <button class="btn btn-primary btn-sm" data-toggle-newdealer="${gi}" type="button">+ New Dealer Here</button>
+            </div>
+            <form data-emp-newdealer-form="${gi}" data-emp-name="${esc(g.empName)}" style="display:none;margin-top:4px;" class="grid-4">
+              <input name="name" required placeholder="New Dealer Name" />
+              <input name="phone" required placeholder="Phone (10+ digits)" />
+              <input name="gstin" required placeholder="15-char GSTIN" />
+              <input name="address" required placeholder="Address / City" />
+              <input name="due" type="number" min="0" placeholder="Opening Due ₹ (opt)" />
+              <button class="btn btn-primary btn-sm" type="submit">✓ Save Dealer Under ${esc(g.empName)}</button>
+            </form>
+          </div>` : '';
+
+        return `
         <div class="card" style="border-left:3px solid #F2A900;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);">
             <div>
               <h4 style="margin:0;font-size:15px;">${esc(g.empName)}</h4>
               <small style="color:var(--text-muted);">${g.dealers.length} dealer(s) linked under this employee</small>
             </div>
-            <div style="text-align:right;">
-              <div style="font-size:11px;color:var(--text-muted);">Total Due</div>
-              <div class="mono" style="font-size:16px;font-weight:800;color:#F2A900;">${inr(g.totalDue)}</div>
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div style="text-align:right;">
+                <div style="font-size:11px;color:var(--text-muted);">Total Due</div>
+                <div class="mono" style="font-size:16px;font-weight:800;color:#F2A900;">${inr(g.totalDue)}</div>
+              </div>
+              ${isOwner && g.isRealEmp ? `<button class="btn btn-sm" data-del-emp="${esc(g.empName)}" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">Remove Emp</button>` : ''}
             </div>
           </div>
+          ${assignBar}
           ${g.dealers.length ? `<div class="table-wrap"><table>
-            <thead><tr><th>Dealer</th><th>Phone / WA</th><th>City / PIN</th><th>GSTIN</th><th>Due (Tally)</th><th>Risk</th>${activeRoleId === 'owner' ? '<th>Reassign</th><th>Delete</th>' : ''}</tr></thead>
+            <thead><tr><th>Dealer</th><th>Phone / WA</th><th>City / PIN</th><th>GSTIN</th><th>Due (Tally)</th><th>Risk</th>${isOwner ? '<th>Reassign</th><th>Delete</th>' : ''}</tr></thead>
             <tbody>${g.dealers.map((d) => {
               const idx = state.dealers.indexOf(d);
               const cls = d.risk === 'Critical' ? 'b-danger' : d.risk === 'High' ? 'b-warn' : d.risk === 'Watch' ? 'b-info' : 'b-ok';
               return `<tr>
                 <td><strong>${esc(d.name)}</strong></td>
                 <td>${phoneHtml(d.phone)}</td>
-                <td>${esc(d.city)}${d.pin ? ' (' + esc(d.pin) + ')' : ''}</td>
+                <td>${esc(d.address || d.city)}${d.pin ? ' (' + esc(d.pin) + ')' : ''}</td>
                 <td class="mono" style="font-size:11px;">${esc(d.gstin || '—')}</td>
                 <td class="mono"><strong>${inr(d.due)}</strong>${d.dueDate ? `<br><small class="mono" style="color:var(--text-muted);">${esc(d.dueDate)}</small>` : ''}</td>
                 <td><span class="badge ${cls}">${esc(d.risk)}</span></td>
-                ${activeRoleId === 'owner' ? `<td><select data-link-emp="${idx}" style="font-size:12px;padding:4px 7px;">${state.employeesList.map((e) => `<option ${d.assignedEmployee === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></td><td><button class="btn btn-sm" data-del-dealer="${idx}" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">Delete</button></td>` : ''}
+                ${isOwner ? `<td><select data-link-emp="${idx}" style="font-size:12px;padding:4px 7px;">${state.employeesList.map((e) => `<option ${d.assignedEmployee === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></td><td><button class="btn btn-sm" data-del-dealer="${idx}" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">Delete</button></td>` : ''}
               </tr>`;
             }).join('')}</tbody>
           </table></div>` : '<div style="font-size:12px;color:var(--text-muted);">No dealers linked under this employee yet.</div>'}
-        </div>`).join('')}
+        </div>`;
+      }).join('')}
     </div>`;
   }
 
@@ -815,7 +856,7 @@
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.9.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.10.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1133,6 +1174,83 @@
       saveState();
       renderAll();
       toast(`Deleted dealer: ${d.name}`);
+    });
+    root.querySelector('#createEmpForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const name = String(fd.get('empName') || '').trim();
+      const userId = String(fd.get('empUserId') || '').trim();
+      const password = String(fd.get('empPass') || '').trim();
+      if (!name) return;
+      if (state.employeesList.some((x) => x.toLowerCase() === name.toLowerCase())) {
+        return toast(`Employee "${name}" already exists.`);
+      }
+      state.employeesList.push(name);
+      if (userId && password.length >= 4) {
+        const newId = 'staff_' + Date.now();
+        state.roles.push({
+          id: newId, userId, password, pin: password, roleKey: 'sales',
+          label: `Field Sales (${name})`, name,
+          access: ['dashboard', 'orderform', 'orders', 'tours', 'voice', 'dealers', 'godown', 'service', 'electricians', 'planner']
+        });
+      }
+      saveState();
+      renderAll();
+      toast(userId && password.length >= 4
+        ? `Created employee "${name}" with login (${userId})`
+        : `Created employee "${name}"! Assign dealers below.`);
+    });
+    root.querySelectorAll('[data-del-emp]').forEach((b) => b.onclick = () => {
+      const empName = b.dataset.delEmp;
+      if (!confirm(`Remove employee "${empName}"?\n\nTheir linked dealers will safely move to Unassigned Dealers (not deleted).`)) return;
+      state.employeesList = state.employeesList.filter((x) => x !== empName);
+      state.dealers.forEach((d) => { if (d.assignedEmployee === empName) d.assignedEmployee = ''; });
+      saveState();
+      renderAll();
+      toast(`Removed employee "${empName}". Linked dealers moved to Unassigned.`);
+    });
+    root.querySelectorAll('[data-assign-btn]').forEach((b) => b.onclick = () => {
+      const gi = b.dataset.assignBtn;
+      const empName = b.dataset.assignEmp;
+      const sel = root.querySelector(`[data-assign-sel="${gi}"]`);
+      const val = sel ? sel.value : '';
+      if (val === '') return toast('Select an existing dealer first.');
+      const d = state.dealers[Number(val)];
+      if (!d) return;
+      d.assignedEmployee = empName;
+      saveState();
+      renderAll();
+      toast(`Assigned "${d.name}" under ${empName}!`);
+    });
+    root.querySelectorAll('[data-toggle-newdealer]').forEach((b) => b.onclick = () => {
+      const form = root.querySelector(`[data-emp-newdealer-form="${b.dataset.toggleNewdealer}"]`);
+      if (form) form.style.display = form.style.display === 'none' ? 'grid' : 'none';
+    });
+    root.querySelectorAll('[data-emp-newdealer-form]').forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const empName = form.dataset.empName;
+        const name = String(fd.get('name') || '').trim();
+        const phone = String(fd.get('phone') || '').trim();
+        const gstin = String(fd.get('gstin') || '').trim().toUpperCase();
+        const address = String(fd.get('address') || '').trim();
+        const due = Math.max(0, Number(fd.get('due') || 0));
+        if (window.TallyParser?.validateDealer) {
+          const v = window.TallyParser.validateDealer({ gstin, phone, address });
+          if (!v.valid) return toast(`Please fix: ${v.missing.join(', ')}`);
+        }
+        state.dealers.unshift({
+          id: 'D-' + (100 + state.dealers.length + 1),
+          name, phone, gstin, address, city: address, pin: '',
+          creditLimit: 300000, due, dueDate: '', overdueDays: 0,
+          risk: due > 250000 ? 'Critical' : due > 100000 ? 'High' : 'Healthy',
+          assignedEmployee: empName
+        });
+        saveState();
+        renderAll();
+        toast(`Added new dealer "${name}" under ${empName}!`);
+      });
     });
     root.querySelectorAll('[data-stock-cat]').forEach((b) => b.onclick = () => {
       stockCategoryFilter = b.dataset.stockCat;
