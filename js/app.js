@@ -12,6 +12,13 @@
   let isSpeaking = false;
   let voiceStatus = 'Ready (Aoede Female Voice)';
   let draftStops = ['Kalaburagi HO (585101)'];
+  let draftTourDay = 1;
+  let draftIntervals = [
+    { slot: 'Morning (09:00–12:30)', from: 'Kalaburagi', to: '', km: 0, dealers: '', halt: false, lodgeName: '', lodging: 0, stampedAt: '' }
+  ];
+  let stockSearchQuery = '';
+  let orderProductQuery = '';
+  let orderFormat = 'A4';
   let draftOrderLines = state.products[0] ? [{ sku: state.products[0].sku, qty: 10 }] : [];
   let draftIsNewDealer = false;
   let lastPinResults = window.IndiaPlaces ? window.IndiaPlaces.searchLocal('') : [];
@@ -165,9 +172,9 @@
   }
 
   function buildSparklineSVG() {
-    const pts = state.collections7d || [95, 142, 118, 210, 175, 248, 192];
-    const max = Math.max(...pts) * 1.15, w = 240, h = 64;
-    const coords = pts.map((v, i) => [Math.round((i / (pts.length - 1)) * w), Math.round(h - (v / max) * (h - 10) - 5)]);
+    const pts = state.collections7d && state.collections7d.length ? state.collections7d : [0, 0, 0, 0, 0, 0, 0];
+    const max = Math.max(...pts, 1) * 1.15, w = 240, h = 64;
+    const coords = pts.map((v, i) => [Math.round((i / Math.max(pts.length - 1, 1)) * w), Math.round(h - (v / max) * (h - 10) - 5)]);
     const line = coords.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(' ');
     return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:64px;overflow:visible;">
       <path d="${line} L${w},${h} L0,${h} Z" fill="rgba(242,169,0,0.18)"/>
@@ -655,10 +662,17 @@
   }
 
   function renderWhatsApp() {
+    if (!state.whatsappChats || !state.whatsappChats.length) {
+      return `<div class="card" style="text-align:center;padding:30px;">
+        <h3 style="margin:0 0 6px;font-size:15px;">WhatsApp Business Inbox</h3>
+        <p style="font-size:13px;color:var(--text-muted);margin:0 0 12px;">No active chats yet. Load Demo Mode to preview sample conversations, or message dealers directly from <strong>Employees &amp; Dealers</strong>.</p>
+        <button class="btn btn-primary btn-sm" data-jump="dealers" type="button">Open Employees &amp; Dealers</button>
+      </div>`;
+    }
     const chat = state.whatsappChats.find((c) => c.id === activeChatId) || state.whatsappChats[0];
     const dealer = state.dealers.find((d) => d.id === chat.dealerId);
     return `<div class="card"><div class="wa-layout"><div class="wa-list">${state.whatsappChats.map((c) => { const d = state.dealers.find((x) => x.id === c.dealerId); return `<button class="wa-item ${c.id === chat.id ? 'active' : ''}" data-wa-select="${c.id}" type="button"><strong>${esc(d ? d.name : c.dealerId)}</strong><br><small class="mono">Due: ${inr(d ? d.due : 0)}</small></button>`; }).join('')}</div>
-      <div style="display:flex;flex-direction:column;gap:10px;"><div class="wa-thread">${chat.messages.map((m) => `<div class="msg ${m.from}">${esc(m.text)}<div class="msg-meta">${esc(m.time)} ${m.receipt ? '✓✓ ' + m.receipt : ''}</div></div>`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:10px;"><div class="wa-thread">${(chat.messages || []).map((m) => `<div class="msg ${m.from}">${esc(m.text)}<div class="msg-meta">${esc(m.time)} ${m.receipt ? '✓✓ ' + m.receipt : ''}</div></div>`).join('')}</div>
       <form id="waSendForm" style="display:flex;gap:8px;"><input id="waInput" placeholder="Reply to ${esc(dealer ? dealer.name : 'dealer')}..." style="flex:1;"/><button class="btn btn-primary" type="submit">Send</button></form></div></div></div>`;
   }
 
@@ -773,7 +787,7 @@
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.7.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.8.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1381,8 +1395,14 @@
   function renderAll() {
     renderNav(); renderRoleSelect(); renderHeader(); refreshDemoUI();
     const map = { dashboard: renderDashboard, orderform: renderOrderForm, orders: renderOrders, tours: renderTours, voice: renderVoice, dealers: renderDealers, godown: renderGodown, whatsapp: renderWhatsApp, tally: renderTally, monthclose: renderMonthClose, electricians: renderElectricians, service: renderService, team: renderTeam, planner: renderPlanner };
-    document.getElementById('viewRoot').innerHTML = (map[activeView] || renderDashboard)();
-    bindViewEvents(document.getElementById('viewRoot'));
+    const rootEl = document.getElementById('viewRoot');
+    try {
+      rootEl.innerHTML = (map[activeView] || renderDashboard)();
+      bindViewEvents(rootEl);
+    } catch (err) {
+      console.error('[V-CONTROL render error]', activeView, err);
+      rootEl.innerHTML = `<div class="card" style="border-color:#F43F5E;"><strong style="color:#F43F5E;">View Error (${esc(activeView)})</strong><p class="mono" style="font-size:12px;margin:8px 0 0;color:var(--text-muted);">${esc(err.message || err)}</p></div>`;
+    }
   }
 
   async function runCloudSync(manual = false) {

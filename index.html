@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>V-CONTROL (NM) v3.7.0 — Connect to Control</title>
+  <title>V-CONTROL (NM) v3.8.0 — Connect to Control</title>
   <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA with Tally Prime XML/JSON/Excel import, Month-End Closeout PDF, Voice Command dictation, A4/A5 PDF order sharing, physical stock verification, WhatsApp inbox, Aoede voice coach, and employee TA/DA/BA." />
   <meta name="theme-color" content="#0A0D12" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/V-CONTROL_Favicon_32x32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./css/styles.css?v=3.7.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=3.8.0" />
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
       <div class="brand" style="flex-direction:column;align-items:flex-start;gap:4px;">
         <img src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:184px;height:auto;display:block;" />
-        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM · v3.7.0</span>
+        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM · v3.8.0</span>
       </div>
       <div id="navContainer"></div>
     </aside>
@@ -27,7 +27,7 @@
           <small id="pageSubtitle">Live operational overview & daily decision triage</small>
         </div>
         <div class="topbar-controls">
-          <span class="badge b-info mono" id="appVersionBadge" title="App Build Version" style="font-size:11px;padding:5px 9px;">v3.7.0</span>
+          <span class="badge b-info mono" id="appVersionBadge" title="App Build Version" style="font-size:11px;padding:5px 9px;">v3.8.0</span>
           <button class="btn btn-sm" id="voiceCmdOpenBtn" type="button" title="Dictate voice commands to update stock, phone, orders, or navigate" style="background:rgba(242,169,0,0.16);border-color:rgba(242,169,0,0.5);color:#F2A900;font-weight:700;">🎤 Voice Cmd</button>
           <button class="btn btn-sm" id="demoModeBtn" type="button" title="Toggle isolated Demo/Sample data">Demo</button>
           <button class="btn btn-sm" id="topClearAllBtn" type="button" title="Clear all data to start fresh" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear</button>
@@ -52,7 +52,7 @@
 
   <!-- Fixed corner version stamp -->
   <div class="mono" style="position:fixed;bottom:10px;left:10px;font-size:11px;color:#98A4B3;background:rgba(10,13,18,0.85);border:1px solid rgba(255,255,255,0.12);padding:3px 8px;border-radius:99px;z-index:50;pointer-events:none;">
-    V-CONTROL (NM) · v3.7.0
+    V-CONTROL (NM) · v3.8.0
   </div>
 
   <!-- Login Modal -->
@@ -113,22 +113,22 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="./js/tally-parser.js?v=3.7.0"></script>
-  <script src="./js/supabase-client.js?v=3.7.0"></script>
-  <script src="./js/india-places.js?v=3.7.0"></script>
-  <script src="./js/voice-coach.js?v=3.7.0"></script>
-  <script src="./js/voice-commands.js?v=3.7.0"></script>
-  <script src="./js/order-pdf.js?v=3.7.0"></script>
-  <script src="./js/month-close.js?v=3.7.0"></script>
-  <script src="./js/data.js?v=3.7.0"></script>
-  <script src="./js/app.js?v=3.7.0"></script>
+  <script src="./js/tally-parser.js?v=3.8.0"></script>
+  <script src="./js/supabase-client.js?v=3.8.0"></script>
+  <script src="./js/india-places.js?v=3.8.0"></script>
+  <script src="./js/voice-coach.js?v=3.8.0"></script>
+  <script src="./js/voice-commands.js?v=3.8.0"></script>
+  <script src="./js/order-pdf.js?v=3.8.0"></script>
+  <script src="./js/month-close.js?v=3.8.0"></script>
+  <script src="./js/data.js?v=3.8.0"></script>
+  <script src="./js/app.js?v=3.8.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!reloaded) { reloaded = true; window.location.reload(); }
       });
-      navigator.serviceWorker.register('./sw.js?v=3.7.0').then((reg) => reg.update()).catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=3.8.0').then((reg) => reg.update()).catch(() => {});
     }
   </script>
 </body>
