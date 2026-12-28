@@ -295,31 +295,98 @@
 
   function renderTours() {
     const visibleTours = activeRoleId === 'sales' ? state.tours.filter((t) => t.employee === currentRole().name) : state.tours;
+    const maxDays = state.claimCycle === '15d' ? 15 : 30;
+    if (draftTourDay > maxDays) draftTourDay = 1;
+    const draftKm = draftIntervals.reduce((s, iv) => s + Number(iv.km || 0), 0);
+    const draftLodge = draftIntervals.reduce((s, iv) => s + (iv.halt ? Number(iv.lodging || 0) : 0), 0);
     const cycleTotal = visibleTours.reduce((s, t) => s + t.km * t.taRate + t.da + (t.stay ? t.lodging : 0), 0);
+
     return `
-      <div class="card">
+      <div class="card" style="margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-          <div><h3 style="margin:0;font-size:15px;">Multi-Stop Tours &amp; TA/DA/Lodging</h3><small style="color:var(--text-muted);">Claim Cycle: <strong>${state.claimCycle === '15d' ? 'Fortnightly (Once in 15 Days)' : 'Monthly (Once a Month)'}</strong> · Total: <span class="mono">${inr(cycleTotal)}</span></small></div>
-          <div style="display:flex;gap:6px;"><button class="btn btn-sm ${state.claimCycle === '15d' ? 'btn-primary' : ''}" id="cyc15" type="button">15-Day Cycle</button><button class="btn btn-sm ${state.claimCycle === '30d' ? 'btn-primary' : ''}" id="cyc30" type="button">Monthly Cycle</button></div>
+          <div>
+            <h3 style="margin:0;font-size:15px;">Day-by-Day Multi-Interval Tours (Day 1 to Day ${maxDays})</h3>
+            <small style="color:var(--text-muted);">Claim Cycle: <strong>${state.claimCycle === '15d' ? 'Fortnightly (15 Days)' : 'Monthly (30 Days)'}</strong> · Logged Total: <span class="mono" style="color:#F2A900;font-weight:700;">${inr(cycleTotal)}</span></small>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-sm ${state.claimCycle === '15d' ? 'btn-primary' : ''}" id="cyc15" type="button">15-Day Cycle</button>
+            <button class="btn btn-sm ${state.claimCycle === '30d' ? 'btn-primary' : ''}" id="cyc30" type="button">Monthly Cycle</button>
+            <button class="btn btn-sm" id="loadScenarioTourBtn" type="button" style="border-color:#00B87C;color:#00B87C;">Load Example: Gulbarga→Jewargi→Sindagi→Bijapur</button>
+          </div>
         </div>
+
+        <!-- Day 1 to Day 15 / 30 selector strip -->
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px;">
+          ${Array.from({ length: maxDays }).map((_, i) => {
+            const dNum = i + 1;
+            const hasLog = visibleTours.some((t) => Number(t.dayNumber) === dNum);
+            const active = draftTourDay === dNum;
+            return `<button type="button" data-tour-day="${dNum}" class="btn btn-sm mono ${active ? 'btn-primary' : ''}" style="min-width:52px;padding:4px 7px;${hasLog && !active ? 'border-color:#00B87C;color:#00B87C;' : ''}">D${dNum}${hasLog ? ' ✓' : ''}</button>`;
+          }).join('')}
+        </div>
+
+        <!-- Pan-India Place / PIN lookup helper -->
         <div class="triage-row" style="flex-direction:column;align-items:stretch;margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;font-size:12px;"><strong>Pan-India Finder (District · Taluk · Village · 6-Digit PIN)</strong><span class="mono" style="color:var(--text-muted);">${esc(lastPinSource)}</span></div>
-          <div style="display:flex;gap:8px;margin-top:6px;"><input id="pinQuery" placeholder="Type village, taluk, district, or 6-digit PIN..." style="flex:1;"/><button class="btn btn-primary btn-sm" id="pinSearchBtn" type="button">Find Place</button></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${lastPinResults.slice(0, 8).map((p, i) => `<button class="btn btn-sm" type="button" data-pick-place="${i}">+ ${esc(p.village)} (${esc(p.pin)})</button>`).join('')}</div>
-          <div style="font-size:12px;margin-top:8px;"><strong>Stops:</strong> ${draftStops.map((st, i) => `<span class="badge b-info" style="margin:2px;">${esc(st)} <button type="button" data-rm-stop="${i}" style="background:none;border:none;color:inherit;cursor:pointer;">×</button></span>`).join('')}</div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;"><strong>Pan-India Place &amp; PIN Finder (District · Taluk · Village · 6-Digit PIN)</strong><span class="mono" style="color:var(--text-muted);">${esc(lastPinSource)}</span></div>
+          <div style="display:flex;gap:8px;margin-top:6px;"><input id="pinQuery" placeholder="Type Jewargi, Sindagi, Vijayapura, or 6-digit PIN..." style="flex:1;"/><button class="btn btn-primary btn-sm" id="pinSearchBtn" type="button">Find Place</button></div>
+          ${lastPinResults.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${lastPinResults.slice(0, 8).map((p, i) => `<button class="btn btn-sm" type="button" data-pick-place="${i}">+ ${esc(p.village)} (${esc(p.pin)})</button>`).join('')}</div>` : ''}
         </div>
+
+        <!-- Intervals on Selected Day -->
+        <div style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+            <strong style="font-size:13px;">Day ${draftTourDay} Timed Intervals (${draftIntervals.length} leg${draftIntervals.length === 1 ? '' : 's'} · ${draftKm} km · Lodge: ${inr(draftLodge)})</strong>
+            <button class="btn btn-sm" id="addIntervalBtn" type="button">+ Add Next Interval Stop</button>
+          </div>
+          ${draftIntervals.map((iv, idx) => `
+            <div class="triage-row" style="flex-direction:column;align-items:stretch;margin-bottom:8px;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="badge b-info mono">Stop #${idx + 1}</span>
+                <select data-iv-field="slot" data-iv-idx="${idx}" style="font-size:12px;padding:4px 7px;">
+                  ${['Morning (09:00–12:30)', 'Afternoon (13:30–17:00)', 'Evening (17:30–20:00)', 'Night Halt / Lodge'].map((opt) => `<option ${iv.slot === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+                </select>
+                <button class="btn btn-sm" type="button" data-stamp-iv="${idx}" style="border-color:#00B87C;color:#00B87C;">${iv.stampedAt ? '✓ Stamped ' + esc(iv.stampedAt) : '📍 Stamp Visit'}</button>
+                ${draftIntervals.length > 1 ? `<button class="btn btn-sm" type="button" data-rm-iv="${idx}" style="color:var(--danger);">✕</button>` : ''}
+              </div>
+              <div class="grid-4">
+                <input data-iv-field="from" data-iv-idx="${idx}" value="${esc(iv.from)}" placeholder="From Place" />
+                <input data-iv-field="to" data-iv-idx="${idx}" value="${esc(iv.to)}" placeholder="To Place" />
+                <input data-iv-field="km" data-iv-idx="${idx}" type="number" min="0" value="${iv.km}" placeholder="Distance (km)" />
+                <input data-iv-field="dealers" data-iv-idx="${idx}" value="${esc(iv.dealers)}" placeholder="Dealers Met Here" />
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;">
+                <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" data-iv-halt="${idx}" ${iv.halt ? 'checked' : ''} /> Night Halt / Lodge Booked</label>
+                ${iv.halt ? `<input data-iv-field="lodgeName" data-iv-idx="${idx}" value="${esc(iv.lodgeName || '')}" placeholder="Lodge Name" style="width:180px;padding:4px 8px;" /><input data-iv-field="lodging" data-iv-idx="${idx}" type="number" min="0" value="${iv.lodging || 0}" placeholder="Lodge ₹" style="width:110px;padding:4px 8px;" />` : ''}
+              </div>
+            </div>`).join('')}
+        </div>
+
         <form id="tourForm" class="grid-4">
-          <input name="km" type="number" min="1" value="120" placeholder="Total km"/>
-          <input name="da" type="number" value="350" placeholder="DA (₹)"/>
-          <input name="lodging" type="number" value="0" placeholder="Lodging if Stay (₹)"/>
-          <button class="btn btn-primary" type="submit">Submit Tour Claim</button>
+          <input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" />
+          <input name="da" type="number" value="350" placeholder="Day DA (₹)" />
+          <div class="mono" style="display:flex;align-items:center;font-size:12px;color:#F2A900;font-weight:700;">Est. TA: ${inr(draftKm * 4.5)} · Lodge: ${inr(draftLodge)}</div>
+          <button class="btn btn-primary" type="submit">Save Day ${draftTourDay} Tour Claim</button>
         </form>
       </div>
+
       <div style="display:flex;flex-direction:column;gap:10px;">
         ${visibleTours.map((t) => {
           const i = state.tours.indexOf(t);
           const tot = t.km * t.taRate + t.da + (t.stay ? t.lodging : 0);
-          return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;"><div><strong>${esc(t.employee)}</strong> · ${esc(t.date)}<div class="mono" style="font-size:12px;color:#F2A900;margin-top:4px;">${t.stops.map(esc).join(' → ')} (${t.km} km)</div></div><div style="display:flex;gap:8px;align-items:center;"><span class="mono" style="font-weight:700;">${inr(tot)}</span>${t.status === 'Approved' ? '<span class="badge b-ok">Approved</span>' : (activeRoleId === 'owner' || activeRoleId === 'accounts' ? `<button class="btn btn-primary btn-sm" data-ok-tour="${i}" type="button">Approve</button>` : '<span class="badge b-warn">Pending</span>')}</div></div></div>`;
+          return `<div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div>
+                <span class="badge b-info mono">${t.dayNumber ? 'Day ' + t.dayNumber : esc(t.date)}</span>
+                <strong style="margin-left:6px;">${esc(t.employee)}</strong> · <small style="color:var(--text-muted);">${esc(t.date)}</small>
+                <div class="mono" style="font-size:12px;color:#F2A900;margin-top:4px;">${t.stops.map(esc).join(' → ')} (${t.km} km)</div>
+                ${t.intervals?.length ? `<div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${t.intervals.map((iv) => `${esc(iv.slot)}: ${esc(iv.from)}→${esc(iv.to)}${iv.dealers ? ' [' + esc(iv.dealers) + ']' : ''}${iv.halt ? ' 🏨 ' + esc(iv.lodgeName || 'Lodge') + ' ' + inr(iv.lodging) : ''}`).join(' · ')}</div>` : ''}
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="mono" style="font-weight:700;">${inr(tot)}</span>
+                ${t.status === 'Approved' ? '<span class="badge b-ok">Approved</span>' : (activeRoleId === 'owner' || activeRoleId === 'accounts' ? `<button class="btn btn-primary btn-sm" data-ok-tour="${i}" type="button">Approve</button>` : '<span class="badge b-warn">Pending</span>')}
+              </div>
+            </div>
+          </div>`;
         }).join('')}
       </div>`;
   }
@@ -329,21 +396,83 @@
     if (!isOwner && !isEmp) {
       return `<div class="card" style="text-align:center;padding:30px;"><div style="font-weight:700;color:#F2A900;margin-bottom:6px;">🔒 Voice Coach Restricted</div><div style="font-size:13px;color:var(--text-muted);">Employer Smart Briefing is strictly Owner-only; Field Coach is strictly for Field Sales employees.</div></div>`;
     }
-    const text = isOwner
-      ? window.VoiceCoach.buildEmployerBriefing(state, state.voiceLang, 'owner')
-      : window.VoiceCoach.buildEmployeeBriefing(state, currentRole().name, state.voiceLang);
-    return `<div class="card" style="border-color:${isOwner ? 'rgba(242,169,0,0.45)' : 'rgba(0,184,124,0.45)'};">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-        <div><h3 style="margin:0;font-size:16px;">${isOwner ? 'Employer Smart Briefing (Owner Only)' : 'My Field Voice Coach — ' + esc(currentRole().name)}</h3><small style="color:var(--text-muted);">${esc(voiceStatus)}</small></div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <span class="badge ${isOwner ? 'b-info' : 'b-ok'}">${isOwner ? '🔒 OWNER ONLY' : '🔒 PERSONAL ONLY'}</span>
-          <select id="voiceLangSel"><option value="kn-IN" ${state.voiceLang === 'kn-IN' ? 'selected' : ''}>ಕನ್ನಡ</option><option value="en-IN" ${state.voiceLang === 'en-IN' ? 'selected' : ''}>English</option></select>
+
+    const controlsHtml = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <button class="btn btn-primary btn-sm" id="playCoachEnBtn" type="button">▶ Play English Voice (Aoede)</button>
+      <button class="btn btn-sm" id="playCoachKnBtn" type="button" style="background:#00B87C;color:#05140E;border-color:#00B87C;font-weight:700;">▶ Play Kannada Voice (Aoede)</button>
+      <button class="btn btn-sm" id="stopVoiceBtn" type="button">■ Stop</button>
+    </div>`;
+
+    if (isOwner) {
+      const a = window.VoiceCoach.getOwnerAnalytics(state);
+      const scriptEn = window.VoiceCoach.buildEmployerBriefing(state, 'owner');
+      return `<div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card" style="border-color:rgba(242,169,0,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0;font-size:16px;">Employer Smart Briefing &amp; Analytics</h3>
+              <small style="color:var(--text-muted);">${esc(voiceStatus)} · English display · Realistic Aoede female audio (EN / KN)</small>
+            </div>
+            <span class="badge b-info">🔒 OWNER ONLY</span>
+          </div>
+          <div style="background:rgba(255,255,255,0.03);padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.65;margin-bottom:12px;">${esc(scriptEn)}</div>
+          ${controlsHtml}
         </div>
+        <section class="grid-4">
+          <div class="card"><div class="kpi-label">Loaded Dealers</div><div class="kpi-value mono">${a.totalDealers}</div><div class="kpi-sub">${a.withPhone} phones · ${a.withGstin} GSTIN</div></div>
+          <div class="card"><div class="kpi-label">Total Outstanding</div><div class="kpi-value mono" style="color:#F2A900;">${inr(a.totalDue)}</div><div class="kpi-sub">${a.criticalCount} critical (&gt;30d)</div></div>
+          <div class="card"><div class="kpi-label">15-Day Projection</div><div class="kpi-value mono" style="color:#00B87C;">${inr(a.proj15)}</div><div class="kpi-sub">55% target collection</div></div>
+          <div class="card"><div class="kpi-label">30-Day Projection</div><div class="kpi-value mono" style="color:#00B87C;">${inr(a.proj30)}</div><div class="kpi-sub">${a.varianceCount} stock variances</div></div>
+        </section>
+        <div class="card">
+          <h4 style="margin:0 0 10px;font-size:14px;">Top Priority Dealers (By Outstanding Due)</h4>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Dealer</th><th>Phone</th><th>City</th><th>Outstanding</th><th>Overdue</th><th>Risk</th></tr></thead>
+            <tbody>${a.topDebtors.map((d) => {
+              const cls = d.risk === 'Critical' ? 'b-danger' : d.risk === 'High' ? 'b-warn' : 'b-ok';
+              return `<tr><td><strong>${esc(d.name)}</strong></td><td class="mono">${esc(d.phone || 'Missing')}</td><td>${esc(d.city)}</td><td class="mono"><strong>${inr(d.due)}</strong></td><td class="mono">${d.overdueDays || 0}d</td><td><span class="badge ${cls}">${esc(d.risk)}</span></td></tr>`;
+            }).join('') || '<tr><td colspan="6" style="color:var(--text-muted);">No dealers loaded yet. Upload Step 1 Dealer Master List in Tally Prime Sync.</td></tr>'}</tbody>
+          </table></div>
+        </div>
+      </div>`;
+    }
+
+    const p = window.VoiceCoach.getEmployeeCoachPlan(state, currentRole().name);
+    const scriptEn = window.VoiceCoach.buildEmployeeBriefing(state, currentRole().name);
+    return `<div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="card" style="border-color:rgba(0,184,124,0.45);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;font-size:16px;">My Smart Field Voice Coach — ${esc(currentRole().name)}</h3>
+            <small style="color:var(--text-muted);">${esc(voiceStatus)} · English display · Realistic Aoede female audio (EN / KN)</small>
+          </div>
+          <span class="badge b-ok">🔒 PERSONAL ONLY</span>
+        </div>
+        <div style="background:rgba(255,255,255,0.03);padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.65;margin-bottom:12px;">${esc(scriptEn)}</div>
+        ${controlsHtml}
       </div>
-      <div style="background:rgba(255,255,255,0.03);padding:14px;border-radius:10px;font-size:14px;line-height:1.7;margin-bottom:12px;">${esc(text)}</div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn btn-primary" id="playCoachBtn" type="button">▶ Play ${isOwner ? 'Smart Briefing' : 'My Voice Coach'}</button>
-        <button class="btn" id="stopVoiceBtn" type="button">■ Stop</button>
+      <section class="grid-4">
+        <div class="card"><div class="kpi-label">My Linked Dealers</div><div class="kpi-value mono">${p.totalDealers}</div><div class="kpi-sub">${p.readyToPitchCount} ready for fresh order</div></div>
+        <div class="card"><div class="kpi-label">My Outstanding</div><div class="kpi-value mono" style="color:#F2A900;">${inr(p.totalDue)}</div><div class="kpi-sub">${p.criticalCount} critical (&gt;30d)</div></div>
+        <div class="card"><div class="kpi-label">Collection Target</div><div class="kpi-value mono" style="color:#00B87C;">${inr(p.collectionTarget)}</div><div class="kpi-sub">60% priority goal</div></div>
+        <div class="card"><div class="kpi-label">Order Target</div><div class="kpi-value mono" style="color:#38BDF8;">${inr(p.orderTarget)}</div><div class="kpi-sub">${p.missingContactCount} missing phone</div></div>
+      </section>
+      <div class="card">
+        <h4 style="margin:0 0 10px;font-size:14px;">Smart Dealer Action Plan (Prioritized to Hit Your Target)</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Priority</th><th>Dealer</th><th>Phone</th><th>Due (Tally)</th><th>Recommended Action</th></tr></thead>
+          <tbody>${p.actionRows.map((row) => {
+            const d = row.dealer;
+            const bCls = row.tag === 'Collect' ? 'b-danger' : row.tag === 'Pitch Order' ? 'b-ok' : 'b-info';
+            return `<tr>
+              <td><span class="badge ${bCls}">${esc(row.tag)}</span></td>
+              <td><strong>${esc(d.name)}</strong><br><small style="color:var(--text-muted);">${esc(d.city)}</small></td>
+              <td class="mono">${d.phone ? esc(d.phone) : '<span style="color:var(--warn);">Collect</span>'}</td>
+              <td class="mono"><strong>${inr(d.due)}</strong></td>
+              <td style="font-size:12px;">${esc(row.task)}</td>
+            </tr>`;
+          }).join('') || '<tr><td colspan="5" style="color:var(--text-muted);">No dealers linked under your account yet.</td></tr>'}</tbody>
+        </table></div>
       </div>
     </div>`;
   }
@@ -474,6 +603,12 @@
   }
 
   function renderTally() {
+    const withPhone = state.dealers.filter((d) => String(d.phone || '').replace(/\D/g, '').length >= 7).length;
+    const withGstin = state.dealers.filter((d) => String(d.gstin || '').trim().length >= 10).length;
+    const withDue = state.dealers.filter((d) => Number(d.due || 0) > 0).length;
+    const step1Done = state.dealers.length > 0 && (withPhone > 0 || withGstin > 0);
+    const step2Done = withDue > 0;
+
     const sampleRows = lastParsedTally && lastParsedTally.ledgers.length
       ? `<div style="margin-top:10px;max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px;">
           <div style="font-weight:700;margin-bottom:4px;color:#00B87C;">Preview (first ${Math.min(10, lastParsedTally.ledgers.length)} of ${lastParsedTally.ledgers.length} ledgers):</div>
@@ -484,36 +619,42 @@
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div><strong>${esc(lastParsedTally.format)}</strong> · <span class="mono">${esc(lastParsedTally.fileName)}</span> ${lastParsedTally.fileSize ? `(${(lastParsedTally.fileSize / 1024).toFixed(1)} KB)` : ''}<br/>
         ${lastParsedTally.ledgers.length} ledgers, ${lastParsedTally.bills?.length || 0} bills, ${lastParsedTally.stockItems.length} stock items, ${lastParsedTally.vouchers.length} vouchers</div>
-        ${lastParsedTally.rawCount > 0 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="replaceTallyBtn" type="button">Replace Sample Data &amp; Load</button><button class="btn btn-sm" id="mergeTallyBtn" type="button">Merge With Existing</button></div>` : ''}
+        ${lastParsedTally.rawCount > 0 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="mergeTallyBtn" type="button">Smart Merge (Keep Phones &amp; GSTIN)</button><button class="btn btn-sm" id="replaceTallyBtn" type="button">Replace All &amp; Load</button></div>` : ''}
       </div>
       ${sampleRows}
       ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
       ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
     </div>` : '';
+
     return `<div style="display:flex;flex-direction:column;gap:14px;">
+      <!-- 2-Step Guided Workflow -->
       <div class="grid-2">
-        <div class="card" style="border-left:3px solid #00B87C;">
-          <h4 style="margin:0 0 8px;font-size:13px;color:#00B87C;">✅ Upload ONLY These Compatible Tally Prime Reports</h4>
-          <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text-muted);display:flex;flex-direction:column;gap:5px;">
-            <li><strong>Sundry Debtors &amp; Subgroups (Group Summary):</strong> <code>GrpSum.xml</code>, <code>GrpSum.json</code>, <code>GrpSum.xlsx</code> — updates dealer dues.</li>
-            <li><strong>Group Outstandings / Bills Receivable:</strong> <code>GrpBills.xml</code>, <code>GrpBills.json</code> — updates pending bills &amp; overdue days.</li>
-            <li><strong>All Masters (Ledgers &amp; Stock Items):</strong> <code>Master.xml</code> — imports dealer <strong>phone numbers</strong>, GSTIN, godown stock &amp; rates.</li>
-            <li><strong>Sales / Receipt Vouchers:</strong> <code>DayBook.xml</code> / Voucher XML — invoices &amp; payments.</li>
-          </ul>
+        <div class="card" style="border-left:3px solid ${step1Done ? '#00B87C' : '#F2A900'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:13px;">Step 1: Dealer Master List</strong>
+            <span class="badge ${step1Done ? 'b-ok' : 'b-warn'}">${step1Done ? 'LOADED' : 'REQUIRED FIRST'}</span>
+          </div>
+          <p style="margin:0 0 6px;font-size:12px;color:var(--text-muted);">Upload Tally <strong>Master.xml</strong> (or Dealer List Excel/CSV) containing <strong>Dealer Name, Phone Number, GSTIN, City</strong>.</p>
+          <div class="mono" style="font-size:11px;color:#00B87C;">Current: ${state.dealers.length} dealers · ${withPhone} phones · ${withGstin} GSTIN</div>
         </div>
-        <div class="card" style="border-left:3px solid #F43F5E;">
-          <h4 style="margin:0 0 8px;font-size:13px;color:#F43F5E;">❌ Do NOT Upload These Reports</h4>
-          <ul style="margin:0;padding-left:18px;font-size:12px;color:var(--text-muted);display:flex;flex-direction:column;gap:5px;">
-            <li><strong>Balance Sheet</strong> or <strong>Profit &amp; Loss (P&amp;L)</strong> — automatically blocked with a warning.</li>
-            <li><strong>Trial Balance</strong>, <strong>Cash Flow</strong>, <strong>Funds Flow</strong>, or <strong>Ratio Analysis</strong>.</li>
-            <li><strong>Payroll / Attendance</strong> or random unrelated spreadsheets.</li>
-            <li>Tip: To include <strong>dealer phone numbers</strong>, export <strong>Masters (Ledgers)</strong> from Tally Prime with contact details enabled!</li>
-          </ul>
+        <div class="card" style="border-left:3px solid ${step2Done ? '#00B87C' : '#38BDF8'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:13px;">Step 2: Outstanding / Bills / Stock</strong>
+            <span class="badge ${step2Done ? 'b-ok' : 'b-info'}">${step2Done ? 'SYNCED' : 'NEXT STEP'}</span>
+          </div>
+          <p style="margin:0 0 6px;font-size:12px;color:var(--text-muted);">Upload <strong>GrpSum.xml / .json / .xlsx</strong> or <strong>GrpBills.xml</strong> (Sundry Debtors &amp; subgroups). Automatically keeps Phone &amp; GSTIN from Step 1!</p>
+          <div class="mono" style="font-size:11px;color:#F2A900;">Current: ${withDue} dealers with dues loaded</div>
         </div>
       </div>
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.3.0</span></h3><small style="color:var(--text-muted)">Sundry Debtors, Bills Receivable, Stock Items &amp; Vouchers (.xml, .json, .xlsx, .xls, .csv)</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
-        <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">All file types enabled for Android / Drive picker</small></label>
-        <textarea id="tallyPasteArea" rows="4" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
+
+      <div class="card" style="border-left:3px solid #F43F5E;padding:12px 16px;">
+        <strong style="font-size:12px;color:#F43F5E;">❌ Do NOT Upload:</strong>
+        <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
+      </div>
+
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.5.0</span></h3><small style="color:var(--text-muted)">Sundry Debtors, Bills Receivable, Masters &amp; Stock Items (.xml, .json, .xlsx, .xls, .csv)</small></div><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div>
+        <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (Contacts/GSTIN) → Step 2: GrpSum / GrpBills (Dues/Overdue)</small></label>
+        <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Preview</button>${parsedHtml}</div>
     </div>`;
   }
@@ -667,29 +808,90 @@
     });
     root.querySelectorAll('[data-approve-ord]').forEach((b) => b.onclick = () => { state.orders[Number(b.dataset.approveOrd)].status = 'Approved'; saveState(); renderAll(); toast('Order approved!'); });
     root.querySelectorAll('[data-advance-order]').forEach((b) => b.onclick = () => { const o = state.orders[Number(b.dataset.advanceOrder)]; const k = state.orderStages.indexOf(o.stage); if (k < 4) { o.stage = state.orderStages[k + 1]; saveState(); renderAll(); toast(`${o.id} → ${o.stage}`); } });
-    root.querySelector('#cyc15')?.addEventListener('click', () => { state.claimCycle = '15d'; saveState(); renderAll(); });
+    root.querySelector('#cyc15')?.addEventListener('click', () => { state.claimCycle = '15d'; if (draftTourDay > 15) draftTourDay = 1; saveState(); renderAll(); });
     root.querySelector('#cyc30')?.addEventListener('click', () => { state.claimCycle = '30d'; saveState(); renderAll(); });
+    root.querySelectorAll('[data-tour-day]').forEach((b) => b.onclick = () => { draftTourDay = Number(b.dataset.tourDay); renderAll(); });
+    root.querySelector('#loadScenarioTourBtn')?.addEventListener('click', () => {
+      draftIntervals = [
+        { slot: 'Morning (09:00–12:30)', from: 'Kalaburagi', to: 'Jewargi', km: 42, dealers: 'Morning Jewargi Dealers', halt: false, lodgeName: '', lodging: 0, stampedAt: '' },
+        { slot: 'Afternoon (13:30–17:00)', from: 'Jewargi', to: 'Sindagi', km: 56, dealers: 'Afternoon Sindagi Dealers', halt: false, lodgeName: '', lodging: 0, stampedAt: '' },
+        { slot: 'Night Halt / Lodge', from: 'Sindagi', to: 'Vijayapura (Bijapur)', km: 60, dealers: 'Evening Vijayapura Dealers', halt: true, lodgeName: 'Lodge Booking', lodging: 1200, stampedAt: '' }
+      ];
+      renderAll();
+      toast('Loaded example multi-interval day: Kalaburagi → Jewargi → Sindagi → Bijapur!');
+    });
+    root.querySelector('#addIntervalBtn')?.addEventListener('click', () => {
+      const prev = draftIntervals[draftIntervals.length - 1];
+      draftIntervals.push({ slot: 'Afternoon (13:30–17:00)', from: prev?.to || '', to: '', km: 0, dealers: '', halt: false, lodgeName: '', lodging: 0, stampedAt: '' });
+      renderAll();
+    });
+    root.querySelectorAll('[data-rm-iv]').forEach((b) => b.onclick = () => { draftIntervals.splice(Number(b.dataset.rmIv), 1); renderAll(); });
+    root.querySelectorAll('[data-stamp-iv]').forEach((b) => b.onclick = () => {
+      const idx = Number(b.dataset.stampIv);
+      draftIntervals[idx].stampedAt = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      renderAll();
+      toast(`Stamped Stop #${idx + 1} at ${draftIntervals[idx].stampedAt}`);
+    });
+    root.querySelectorAll('[data-iv-field]').forEach((el) => {
+      const evt = el.tagName === 'SELECT' ? 'change' : 'input';
+      el.addEventListener(evt, () => {
+        const idx = Number(el.dataset.ivIdx);
+        const f = el.dataset.ivField;
+        draftIntervals[idx][f] = (f === 'km' || f === 'lodging') ? Number(el.value || 0) : el.value;
+      });
+    });
+    root.querySelectorAll('[data-iv-halt]').forEach((el) => el.onchange = () => {
+      draftIntervals[Number(el.dataset.ivHalt)].halt = el.checked;
+      renderAll();
+    });
     root.querySelector('#pinSearchBtn')?.addEventListener('click', async () => {
       if (!window.IndiaPlaces) return;
       const out = await window.IndiaPlaces.lookupOnline(root.querySelector('#pinQuery').value);
       lastPinResults = out.results; lastPinSource = out.source === 'india-post-live' ? 'Live India Post API' : 'Pre-installed Pan-India DB'; renderAll();
     });
-    root.querySelectorAll('[data-pick-place]').forEach((b) => b.onclick = () => { const p = lastPinResults[Number(b.dataset.pickPlace)]; const label = `${p.village} (${p.pin})`; if (!draftStops.includes(label)) draftStops.push(label); renderAll(); });
-    root.querySelectorAll('[data-rm-stop]').forEach((b) => b.onclick = () => { draftStops.splice(Number(b.dataset.rmStop), 1); renderAll(); });
+    root.querySelectorAll('[data-pick-place]').forEach((b) => b.onclick = () => {
+      const p = lastPinResults[Number(b.dataset.pickPlace)];
+      const label = `${p.village} (${p.pin})`;
+      const target = draftIntervals.find((iv) => !iv.to) || draftIntervals[draftIntervals.length - 1];
+      if (target) target.to = label;
+      renderAll();
+      toast(`Added ${label} to stop`);
+    });
     root.querySelector('#tourForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const fd = new FormData(e.target); const lod = Number(fd.get('lodging') || 0);
-      state.tours.unshift({ id: 'TR-' + (100 + state.tours.length + 1), employee: currentRole().name, date: '2026-12-27', period: state.claimCycle === '15d' ? 'Fortnight 2' : 'December 2026', stops: [...draftStops], dealersVisited: ['Market Visit'], km: Number(fd.get('km')), taRate: 4.5, da: Number(fd.get('da')), stay: lod > 0, lodging: lod, status: 'Pending Approval' });
-      saveState(); renderAll(); toast('Multi-stop tour claim submitted!');
+      const fd = new FormData(e.target);
+      const km = draftIntervals.reduce((s, iv) => s + Number(iv.km || 0), 0);
+      const lodging = draftIntervals.reduce((s, iv) => s + (iv.halt ? Number(iv.lodging || 0) : 0), 0);
+      const stops = [];
+      draftIntervals.forEach((iv, i) => {
+        if (i === 0 && iv.from) stops.push(iv.from);
+        if (iv.to) stops.push(iv.to);
+      });
+      const dealersVisited = draftIntervals.map((iv) => iv.dealers).filter(Boolean);
+      state.tours.unshift({
+        id: 'TR-' + (100 + state.tours.length + 1),
+        dayNumber: draftTourDay,
+        employee: currentRole().name,
+        date: String(fd.get('date') || new Date().toISOString().slice(0, 10)),
+        period: state.claimCycle === '15d' ? '15-Day Cycle' : 'Monthly Cycle',
+        stops: stops.length ? stops : ['Field Route'],
+        intervals: JSON.parse(JSON.stringify(draftIntervals)),
+        dealersVisited: dealersVisited.length ? dealersVisited : ['Market Visit'],
+        km, taRate: 4.5, da: Number(fd.get('da') || 350),
+        stay: lodging > 0, lodging, status: 'Pending Approval'
+      });
+      saveState(); renderAll(); toast(`Saved Day ${draftTourDay} multi-interval tour claim!`);
     });
     root.querySelectorAll('[data-ok-tour]').forEach((b) => b.onclick = () => { state.tours[Number(b.dataset.okTour)].status = 'Approved'; saveState(); renderAll(); toast('Tour approved!'); });
-    root.querySelector('#voiceLangSel')?.addEventListener('change', (e) => { state.voiceLang = e.target.value; saveState(); renderAll(); });
-    root.querySelector('#playCoachBtn')?.addEventListener('click', () => {
+
+    function triggerVoice(lang) {
       const txt = activeRoleId === 'owner'
-        ? window.VoiceCoach.buildEmployerBriefing(state, state.voiceLang, 'owner')
-        : window.VoiceCoach.buildEmployeeBriefing(state, currentRole().name, state.voiceLang);
-      window.VoiceCoach.speak(txt, state.voiceLang, (speaking, st) => { isSpeaking = speaking; voiceStatus = st; renderAll(); });
-    });
+        ? window.VoiceCoach.buildEmployerBriefing(state, 'owner')
+        : window.VoiceCoach.buildEmployeeBriefing(state, currentRole().name);
+      window.VoiceCoach.speak(txt, lang, (speaking, st) => { isSpeaking = speaking; voiceStatus = st; renderAll(); });
+    }
+    root.querySelector('#playCoachEnBtn')?.addEventListener('click', () => triggerVoice('en-IN'));
+    root.querySelector('#playCoachKnBtn')?.addEventListener('click', () => triggerVoice('kn-IN'));
     root.querySelector('#stopVoiceBtn')?.addEventListener('click', () => { window.VoiceCoach.stop(); isSpeaking = false; voiceStatus = 'Stopped'; renderAll(); });
     root.querySelectorAll('[data-link-emp]').forEach((s) => s.onchange = () => {
       state.dealers[Number(s.dataset.linkEmp)].assignedEmployee = s.value;

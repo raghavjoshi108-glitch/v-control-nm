@@ -21,12 +21,14 @@ Deno.serve(async (req: Request) => {
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     if (!apiKey) {
       return new Response(
-        JSON.stringify({ error: "GEMINI_API_KEY secret is not configured in Supabase Edge Functions yet." }),
+        JSON.stringify({
+          error: "GEMINI_API_KEY secret is not configured in Supabase Edge Functions -> Secrets yet. Add it to enable realistic Aoede female voice.",
+        }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
-    const { text, lang = "kn-IN", voiceName = "Aoede", voiceStyle = "sweet_female_intimate" } = await req.json();
+    const { text, lang = "en-IN", voiceName = "Aoede" } = await req.json();
     if (!text || typeof text !== "string" || !text.trim()) {
       return new Response(JSON.stringify({ error: "Missing text" }), {
         status: 400,
@@ -34,17 +36,17 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const stylePrompt =
-      voiceStyle === "sweet_female_intimate"
-        ? `Speak warmly, clearly, and naturally in a friendly female voice (${lang}): `
-        : `Speak clearly in ${lang}: `;
+    const isKannada = String(lang).toLowerCase().startsWith("kn");
+    const instruction = isKannada
+      ? "Translate the following English business briefing into natural, warm, fluent spoken Kannada and read ONLY the Kannada translation aloud in a calm, friendly, realistic female voice:\n\n"
+      : "Read the following English business briefing aloud naturally in a warm, calm, clear, realistic Indian female voice:\n\n";
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: stylePrompt + text.trim().slice(0, 2000) }] }],
+        contents: [{ parts: [{ text: instruction + text.trim().slice(0, 2200) }] }],
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: {
@@ -58,7 +60,7 @@ Deno.serve(async (req: Request) => {
 
     if (!res.ok) {
       const errText = await res.text();
-      return new Response(JSON.stringify({ error: "Gemini TTS failed", detail: errText }), {
+      return new Response(JSON.stringify({ error: "Gemini TTS error", detail: errText.slice(0, 300) }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -73,13 +75,11 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Decode base64 PCM (24kHz mono 16-bit LE) and wrap with WAV header for instant browser playback
     const binary = atob(inline.data);
     const pcm = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) pcm[i] = binary.charCodeAt(i);
 
-    const wav = buildWav(pcm, 24000, 1, 16);
-    return new Response(wav, {
+    return new Response(buildWav(pcm, 24000, 1, 16), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "audio/wav" },
     });
