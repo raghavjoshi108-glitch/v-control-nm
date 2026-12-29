@@ -542,20 +542,35 @@
           }).join('')}
         </div>
 
-        <!-- Owner-Only Fixed Allowance Rates -->
-        ${isOwner ? `
-        <details class="disclosure">
-          <summary><span>Owner Fixed Allowance Rates (TA / DA Stay / DA Without Stay / Lodge)</span><span style="font-size:11px;color:var(--accent-text);font-weight:600;">Owner Only</span></summary>
+        <!-- Fixed Allowance Rates (Editable ONLY by Owner/Employer; Visible Read-Only to Employees) -->
+        <details class="disclosure" ${isOwner ? '' : 'open'}>
+          <summary><span>${isOwner ? 'Owner Fixed Allowance Rates (TA / DA Stay / DA Without Stay / Lodge)' : 'Employer-Fixed Allowances (View Only — Not Editable)'}</span><span style="font-size:11px;color:${isOwner ? 'var(--accent-text)' : 'var(--text-secondary)'};font-weight:600;">${isOwner ? 'Editable · Owner Only' : 'Locked · Employer Fixed'}</span></summary>
           <div class="disclosure-body">
+            ${isOwner ? `
             <form id="ownerRatesForm" class="grid-4" style="align-items:end;padding-top:4px;">
               <div class="field"><label class="field-label">TA Rate (₹ / km)</label><input name="taPerKm" type="number" step="0.5" min="0" value="${rates.taPerKm}" /></div>
               <div class="field"><label class="field-label">DA Without Stay (₹)</label><input name="daWithoutStay" type="number" min="0" value="${rates.daWithoutStay}" /></div>
               <div class="field"><label class="field-label">DA With Stay (₹)</label><input name="daWithStay" type="number" min="0" value="${rates.daWithStay}" /></div>
               <div class="field"><label class="field-label">Fixed Lodge Cost (₹)</label><input name="fixedLodgeCost" type="number" min="0" value="${rates.fixedLodgeCost}" /></div>
               <button class="btn btn-primary btn-sm" type="submit">Save Fixed Rates</button>
-            </form>
+            </form>` : `
+            <div class="grid-3" style="padding-top:4px;">
+              <div class="field">
+                <label class="field-label">DA Without Stay (Fixed)</label>
+                <input type="text" value="${inr(rates.daWithoutStay)}" disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);color:var(--text-primary);font-weight:600;" />
+              </div>
+              <div class="field">
+                <label class="field-label">DA With Stay (Fixed)</label>
+                <input type="text" value="${inr(rates.daWithStay)}" disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);color:var(--text-primary);font-weight:600;" />
+              </div>
+              <div class="field">
+                <label class="field-label">Lodge Cost per Halt (Fixed)</label>
+                <input type="text" value="${inr(rates.fixedLodgeCost)}" disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);color:var(--text-primary);font-weight:600;" />
+              </div>
+            </div>
+            <small style="font-size:11px;color:var(--text-secondary);">DA and Lodging are fixed by your employer and cannot be edited. Only TA (Travel Expense) is editable below.</small>`}
           </div>
-        </details>` : ''}
+        </details>
 
         <!-- Progressive Disclosure: Pan-India Place, PIN & Google Maps Places -->
         <details class="disclosure">
@@ -674,9 +689,9 @@
                     <label class="field-label">Lodge Mobile / Phone</label>
                     <input data-iv-field="lodgePhone" data-iv-idx="${idx}" data-lodge-phone="${idx}" value="${esc(iv.lodgePhone || '')}" placeholder="Auto from Maps" />
                   </div>
-                  <div class="field" style="width:140px;">
+                  <div class="field" style="width:150px;">
                     <label class="field-label">Lodge Cost (Fixed)</label>
-                    <input data-iv-field="lodging" data-iv-idx="${idx}" type="number" min="0" value="${Number(iv.lodging || rates.fixedLodgeCost)}" ${isOwner ? '' : 'readonly'} title="Fixed by Owner" />
+                    <input data-iv-field="lodging" data-iv-idx="${idx}" type="number" min="0" value="${isOwner ? Number(iv.lodging || rates.fixedLodgeCost) : rates.fixedLodgeCost}" ${isOwner ? '' : 'disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);"'} title="${isOwner ? 'Owner can edit' : 'Fixed by Employer — not editable'}" />
                   </div>` : ''}
               </div>
             </div>`).join('')}
@@ -700,8 +715,13 @@
           </div>
           <div class="field">
             <label class="field-label">DA · ${draftHasStay ? 'With Stay' : 'Without Stay'} (Fixed)</label>
-            <input name="da" type="number" value="${draftDa}" ${isOwner ? '' : 'readonly'} title="Fixed by Employer" />
-            <small style="font-size:11px;color:var(--text-secondary);">${isOwner ? 'Owner can override' : 'Fixed by Employer'}</small>
+            <input name="da" type="number" value="${draftDa}" ${isOwner ? '' : 'disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);"'} title="${isOwner ? 'Owner can override' : 'Fixed by Employer — not editable'}" />
+            <small style="font-size:11px;color:var(--text-secondary);">${isOwner ? 'Owner can edit' : 'Fixed by Employer · Locked'}</small>
+          </div>
+          <div class="field">
+            <label class="field-label">Lodging (Fixed)</label>
+            <input id="draftLodgeSummaryInput" type="number" value="${draftLodge}" disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);" title="Fixed by Employer — not editable" />
+            <small style="font-size:11px;color:var(--text-secondary);">${draftHasStay ? (isOwner ? 'Edit per stop above' : 'Fixed by Employer · Locked') : 'No night halt selected'}</small>
           </div>
           <div class="field">
             <span class="field-label">Estimated Claim</span>
@@ -1189,7 +1209,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.4.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.4.1</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1546,6 +1566,10 @@
       el.addEventListener(evt, () => {
         const idx = Number(el.dataset.ivIdx);
         const f = el.dataset.ivField;
+        if (f === 'lodging' && activeRoleId !== 'owner') {
+          toast('Lodging cost is fixed by Employer and cannot be edited.');
+          return;
+        }
         draftIntervals[idx][f] = (f === 'km' || f === 'lodging') ? Number(el.value || 0) : el.value;
       });
     });
