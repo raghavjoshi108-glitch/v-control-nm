@@ -874,6 +874,38 @@
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
 
+      <details class="disclosure">
+        <summary><span>How to Export Required Input Files from Tally Prime (Step-by-Step)</span><span class="badge b-info">3 Files</span></summary>
+        <div class="disclosure-body">
+          <div class="table-wrap"><table>
+            <thead><tr><th>Step</th><th>File Name / Report</th><th>Exact Tally Prime Path</th><th>Format</th><th>What App Reads</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><strong>1 (First)</strong></td>
+                <td><strong>Dealer Master List</strong><br><small style="color:var(--text-muted);">Master.xml or Debtors Excel</small></td>
+                <td class="mono" style="font-size:11px;">Gateway of Tally → Alt+E (Export) → Masters → Select <strong>Ledgers (Sundry Debtors)</strong> → Set Contact Details = Yes</td>
+                <td><span class="badge b-ok">XML</span> / <span class="badge b-info">XLSX/CSV</span></td>
+                <td>Dealer Name, <strong>15-char GSTIN</strong>, <strong>10+ digit Phone</strong>, <strong>Address / City</strong></td>
+              </tr>
+              <tr>
+                <td><strong>2</strong></td>
+                <td><strong>Group Outstandings / Bills</strong><br><small style="color:var(--text-muted);">GrpBills.xml / GrpSum.xml</small></td>
+                <td class="mono" style="font-size:11px;">Gateway of Tally → Display More Reports → Statements of Accounts → Outstandings → <strong>Receivables</strong> (or Group Outstandings → Sundry Debtors) → Alt+E</td>
+                <td><span class="badge b-ok">XML</span> / <span class="badge b-info">JSON/XLSX</span></td>
+                <td>Pending Due ₹, <strong>Due Date</strong>, <strong>Overdue Days</strong> (auto-fills GSTIN/Phone/Address from Step 1)</td>
+              </tr>
+              <tr>
+                <td><strong>3</strong></td>
+                <td><strong>Stock Items Master</strong><br><small style="color:var(--text-muted);">StockItems.xml / Excel</small></td>
+                <td class="mono" style="font-size:11px;">Gateway of Tally → Alt+E (Export) → Masters → <strong>Stock Items</strong> (with Closing Balance &amp; Godown)</td>
+                <td><span class="badge b-ok">XML</span> / <span class="badge b-info">XLSX/CSV</span></td>
+                <td>Product Name, SKU/HSN, Unit, Rate, <strong>Tally Closing Qty</strong>, Godown (for Physical Stock Audit)</td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+      </details>
+
       <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v4.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
