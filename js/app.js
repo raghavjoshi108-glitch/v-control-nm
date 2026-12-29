@@ -382,74 +382,92 @@
     const cycleTotal = visibleTours.reduce((s, t) => s + t.km * t.taRate + t.da + (t.stay ? t.lodging : 0), 0);
 
     return `
-      <div class="card" style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+      <div class="card" style="display:flex;flex-direction:column;gap:24px;">
+        <!-- Header & Cycle Toggle -->
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
           <div>
-            <h3 style="margin:0;font-size:15px;">Day-by-Day Multi-Interval Tours (Day 1 to Day ${maxDays})</h3>
-            <small style="color:var(--text-muted);">Claim Cycle: <strong>${state.claimCycle === '15d' ? 'Fortnightly (15 Days)' : 'Monthly (30 Days)'}</strong> · Logged Total: <span class="mono" style="color:#F2A900;font-weight:700;">${inr(cycleTotal)}</span></small>
+            <h3 style="margin:0;font-size:18px;font-weight:700;letter-spacing:-0.02em;">Day ${draftTourDay} Tour Log</h3>
+            <small style="color:var(--text-muted);">${state.claimCycle === '15d' ? '15-Day Cycle' : 'Monthly Cycle'} · Logged Total <span class="mono" style="color:var(--text);font-weight:600;">${inr(cycleTotal)}</span></small>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-sm ${state.claimCycle === '15d' ? 'btn-primary' : ''}" id="cyc15" type="button">15-Day Cycle</button>
-            <button class="btn btn-sm ${state.claimCycle === '30d' ? 'btn-primary' : ''}" id="cyc30" type="button">Monthly Cycle</button>
-            <button class="btn btn-sm" id="loadScenarioTourBtn" type="button" style="border-color:#00B87C;color:#00B87C;">Load Example: Gulbarga→Jewargi→Sindagi→Bijapur</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <div style="display:inline-flex;background:var(--bg-subtle);border:1px solid var(--border);border-radius:10px;padding:3px;">
+              <button class="btn btn-sm ${state.claimCycle === '15d' ? 'btn-primary' : 'btn-ghost'}" id="cyc15" type="button" style="min-height:28px;">15 Days</button>
+              <button class="btn btn-sm ${state.claimCycle === '30d' ? 'btn-primary' : 'btn-ghost'}" id="cyc30" type="button" style="min-height:28px;">30 Days</button>
+            </div>
+            <button class="btn btn-sm btn-ghost" id="loadScenarioTourBtn" type="button">Load Example</button>
           </div>
         </div>
 
-        <!-- Day 1 to Day 15 / 30 selector strip -->
-        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px;">
+        <!-- Clean Single-Row Horizontal Day Strip -->
+        <div class="day-strip" aria-label="Tour day selector">
           ${Array.from({ length: maxDays }).map((_, i) => {
             const dNum = i + 1;
             const hasLog = visibleTours.some((t) => Number(t.dayNumber) === dNum);
             const active = draftTourDay === dNum;
-            return `<button type="button" data-tour-day="${dNum}" class="btn btn-sm mono ${active ? 'btn-primary' : ''}" style="min-width:52px;padding:4px 7px;${hasLog && !active ? 'border-color:#00B87C;color:#00B87C;' : ''}">D${dNum}${hasLog ? ' ✓' : ''}</button>`;
+            return `<button type="button" data-tour-day="${dNum}" class="btn btn-sm mono ${active ? 'btn-primary' : ''}" style="${hasLog && !active ? 'border-color:rgba(16,185,129,0.45);color:#34D399;' : ''}">D${dNum}${hasLog ? '·' : ''}</button>`;
           }).join('')}
         </div>
 
-        <!-- Pan-India Place / PIN lookup helper -->
-        <div class="triage-row" style="flex-direction:column;align-items:stretch;margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;font-size:12px;"><strong>Pan-India Place &amp; PIN Finder (District · Taluk · Village · 6-Digit PIN)</strong><span class="mono" style="color:var(--text-muted);">${esc(lastPinSource)}</span></div>
-          <div style="display:flex;gap:8px;margin-top:6px;"><input id="pinQuery" placeholder="Type Jewargi, Sindagi, Vijayapura, or 6-digit PIN..." style="flex:1;"/><button class="btn btn-primary btn-sm" id="pinSearchBtn" type="button">Find Place</button></div>
-          ${lastPinResults.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${lastPinResults.slice(0, 8).map((p, i) => `<button class="btn btn-sm" type="button" data-pick-place="${i}">+ ${esc(p.village)} (${esc(p.pin)})</button>`).join('')}</div>` : ''}
-        </div>
+        <!-- Progressive Disclosure: Pan-India Place & PIN Finder -->
+        <details class="disclosure">
+          <summary><span>Find Place or 6-Digit PIN Code</span><span class="mono" style="font-size:11px;color:var(--text-muted);font-weight:500;">${esc(lastPinSource)}</span></summary>
+          <div class="disclosure-body">
+            <div style="display:flex;gap:8px;">
+              <input id="pinQuery" placeholder="Jewargi, Sindagi, Vijayapura, or 585101..." style="flex:1;" />
+              <button class="btn" id="pinSearchBtn" type="button">Search</button>
+            </div>
+            ${lastPinResults.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:4px;">${lastPinResults.slice(0, 8).map((p, i) => `<button class="btn btn-sm" type="button" data-pick-place="${i}">+ ${esc(p.village)} (${esc(p.pin)})</button>`).join('')}</div>` : ''}
+          </div>
+        </details>
 
-        <!-- Intervals on Selected Day -->
-        <div style="margin-bottom:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-            <strong style="font-size:13px;">Day ${draftTourDay} Timed Intervals (${draftIntervals.length} leg${draftIntervals.length === 1 ? '' : 's'} · ${draftKm} km · Lodge: ${inr(draftLodge)})</strong>
-            <button class="btn btn-sm" id="addIntervalBtn" type="button">+ Add Next Interval Stop</button>
+        <!-- Timed Route Intervals -->
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14px;">Route Stops <span style="color:var(--text-muted);font-weight:500;">(${draftIntervals.length} leg${draftIntervals.length === 1 ? '' : 's'} · ${draftKm} km)</span></strong>
+            <button class="btn btn-sm" id="addIntervalBtn" type="button">+ Add Stop</button>
           </div>
           ${draftIntervals.map((iv, idx) => `
-            <div class="triage-row" style="flex-direction:column;align-items:stretch;margin-bottom:8px;gap:8px;">
+            <div class="triage-row" style="flex-direction:column;align-items:stretch;gap:16px;padding:16px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span class="badge b-info mono">Stop #${idx + 1}</span>
-                <select data-iv-field="slot" data-iv-idx="${idx}" style="font-size:12px;padding:4px 7px;">
-                  ${['Morning (09:00–12:30)', 'Afternoon (13:30–17:00)', 'Evening (17:30–20:00)', 'Night Halt / Lodge'].map((opt) => `<option ${iv.slot === opt ? 'selected' : ''}>${opt}</option>`).join('')}
-                </select>
-                <button class="btn btn-sm" type="button" data-stamp-iv="${idx}" style="border-color:#00B87C;color:#00B87C;">${iv.stampedAt ? '✓ Stamped ' + esc(iv.stampedAt) : '📍 Stamp Visit'}</button>
-                ${draftIntervals.length > 1 ? `<button class="btn btn-sm" type="button" data-rm-iv="${idx}" style="color:var(--danger);">✕</button>` : ''}
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="badge b-info mono">Stop ${idx + 1}</span>
+                  <select data-iv-field="slot" data-iv-idx="${idx}" style="min-height:32px;font-size:12px;padding:4px 10px;">
+                    ${['Morning (09:00–12:30)', 'Afternoon (13:30–17:00)', 'Evening (17:30–20:00)', 'Night Halt / Lodge'].map((opt) => `<option ${iv.slot === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+                  </select>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <button class="btn btn-sm" type="button" data-stamp-iv="${idx}" style="${iv.stampedAt ? 'border-color:rgba(16,185,129,0.45);color:#34D399;' : ''}">${iv.stampedAt ? '✓ ' + esc(iv.stampedAt) : '📍 Stamp'}</button>
+                  ${draftIntervals.length > 1 ? `<button class="btn btn-ghost btn-sm" type="button" data-rm-iv="${idx}" style="color:var(--danger);" aria-label="Remove stop">✕</button>` : ''}
+                </div>
               </div>
               <div class="grid-4">
-                <input data-iv-field="from" data-iv-idx="${idx}" value="${esc(iv.from)}" placeholder="From Place" />
-                <input data-iv-field="to" data-iv-idx="${idx}" value="${esc(iv.to)}" placeholder="To Place" />
-                <input data-iv-field="km" data-iv-idx="${idx}" type="number" min="0" value="${iv.km}" placeholder="Distance (km)" />
-                <input data-iv-field="dealers" data-iv-idx="${idx}" value="${esc(iv.dealers)}" placeholder="Dealers Met Here" />
+                <div class="field"><label class="field-label">From</label><input data-iv-field="from" data-iv-idx="${idx}" value="${esc(iv.from)}" placeholder="Starting place" /></div>
+                <div class="field"><label class="field-label">To</label><input data-iv-field="to" data-iv-idx="${idx}" value="${esc(iv.to)}" placeholder="Destination" /></div>
+                <div class="field"><label class="field-label">Distance (km)</label><input data-iv-field="km" data-iv-idx="${idx}" type="number" min="0" value="${iv.km}" placeholder="0" /></div>
+                <div class="field"><label class="field-label">Dealers Met</label><input data-iv-field="dealers" data-iv-idx="${idx}" value="${esc(iv.dealers)}" placeholder="Dealer names" /></div>
               </div>
-              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;">
-                <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" data-iv-halt="${idx}" ${iv.halt ? 'checked' : ''} /> Night Halt / Lodge Booked</label>
-                ${iv.halt ? `<input data-iv-field="lodgeName" data-iv-idx="${idx}" value="${esc(iv.lodgeName || '')}" placeholder="Lodge Name" style="width:180px;padding:4px 8px;" /><input data-iv-field="lodging" data-iv-idx="${idx}" type="number" min="0" value="${iv.lodging || 0}" placeholder="Lodge ₹" style="width:110px;padding:4px 8px;" />` : ''}
+              <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-subtle);">
+                <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;min-height:40px;cursor:pointer;">
+                  <input type="checkbox" data-iv-halt="${idx}" ${iv.halt ? 'checked' : ''} /> Night Halt / Lodge
+                </label>
+                ${iv.halt ? `<div class="field" style="flex:1;min-width:160px;"><label class="field-label">Lodge Name</label><input data-iv-field="lodgeName" data-iv-idx="${idx}" value="${esc(iv.lodgeName || '')}" placeholder="Hotel / Lodge name" /></div><div class="field" style="width:128px;"><label class="field-label">Lodge Cost (₹)</label><input data-iv-field="lodging" data-iv-idx="${idx}" type="number" min="0" value="${iv.lodging || 0}" placeholder="0" /></div>` : ''}
               </div>
             </div>`).join('')}
         </div>
 
-        <form id="tourForm" class="grid-4">
-          <input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" />
-          <input name="da" type="number" value="350" placeholder="Day DA (₹)" />
-          <div class="mono" style="display:flex;align-items:center;font-size:12px;color:#F2A900;font-weight:700;">Est. TA: ${inr(draftKm * 4.5)} · Lodge: ${inr(draftLodge)}</div>
-          <button class="btn btn-primary" type="submit">Save Day ${draftTourDay} Tour Claim</button>
+        <!-- Primary Action Footer -->
+        <form id="tourForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;align-items:end;padding-top:16px;border-top:1px solid var(--border);">
+          <div class="field"><label class="field-label">Tour Date</label><input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" /></div>
+          <div class="field"><label class="field-label">Day DA (₹)</label><input name="da" type="number" value="350" placeholder="350" /></div>
+          <div class="field">
+            <span class="field-label">Estimated Claim</span>
+            <div class="mono" style="min-height:40px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--text);">TA ${inr(draftKm * 4.5)} · Lodge ${inr(draftLodge)}</div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="min-height:44px;font-size:14px;">Save Day ${draftTourDay} Tour Claim</button>
         </form>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;flex-direction:column;gap:12px;">
         ${visibleTours.map((t) => {
           const i = state.tours.indexOf(t);
           const tot = t.km * t.taRate + t.da + (t.stay ? t.lodging : 0);
@@ -856,7 +874,7 @@
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v3.10.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v4.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1573,7 +1591,7 @@
   }
 
   function renderAll() {
-    renderNav(); renderRoleSelect(); renderHeader(); refreshDemoUI();
+    renderNav(); renderRoleSelect(); renderHeader(); refreshDemoUI(); syncBottomTabs();
     const map = { dashboard: renderDashboard, orderform: renderOrderForm, orders: renderOrders, tours: renderTours, voice: renderVoice, dealers: renderDealers, godown: renderGodown, whatsapp: renderWhatsApp, tally: renderTally, monthclose: renderMonthClose, electricians: renderElectricians, service: renderService, team: renderTeam, planner: renderPlanner };
     const rootEl = document.getElementById('viewRoot');
     try {
@@ -1838,6 +1856,68 @@
     saveState();
     renderAll();
     toast('Undid last voice command.');
+  });
+
+  // Apple HIG Bottom Tab Bar & Progressive Disclosure Sheets
+  const PRIMARY_TABS = ['dashboard', 'orders', 'dealers', 'tours'];
+  function syncBottomTabs() {
+    document.querySelectorAll('#bottomTabs [data-tab]').forEach((btn) => {
+      const id = btn.getAttribute('data-tab');
+      btn.classList.toggle('active', activeView === id);
+      btn.style.opacity = canAccess(id) ? '1' : '0.35';
+    });
+    const moreBtn = document.getElementById('moreSheetBtn');
+    if (moreBtn) moreBtn.classList.toggle('active', !PRIMARY_TABS.includes(activeView));
+
+    const grid = document.getElementById('moreSheetGrid');
+    if (grid) {
+      const secondary = NAV_GROUPS.flatMap((g) => g.items).filter((i) => !PRIMARY_TABS.includes(i.id));
+      grid.innerHTML = secondary.map((item) => {
+        const locked = !canAccess(item.id);
+        const isAct = activeView === item.id;
+        return `<button class="sheet-row-item" type="button" data-more-nav="${item.id}" style="${isAct ? 'border-color:var(--border-strong);color:var(--primary);' : ''}${locked ? 'opacity:0.35;' : ''}">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(item.label)}</span>
+          <span style="font-size:10px;color:var(--text-muted);">${locked ? 'PIN' : '›'}</span>
+        </button>`;
+      }).join('');
+      grid.querySelectorAll('[data-more-nav]').forEach((b) => {
+        b.onclick = () => {
+          const id = b.getAttribute('data-more-nav');
+          if (!canAccess(id)) return toast(`Restricted: ${currentRole().label} cannot access this module.`);
+          activeView = id;
+          const ms = document.getElementById('moreSheet');
+          if (ms) ms.style.display = 'none';
+          renderAll();
+        };
+      });
+    }
+  }
+
+  document.querySelectorAll('#bottomTabs [data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-tab');
+      if (!canAccess(id)) return toast(`Restricted: ${currentRole().label} cannot access this module.`);
+      activeView = id;
+      renderAll();
+    });
+  });
+
+  function wireSheet(openBtnId, sheetId, closeBtnId) {
+    const sheet = document.getElementById(sheetId);
+    const openBtn = document.getElementById(openBtnId);
+    const closeBtn = document.getElementById(closeBtnId);
+    if (!sheet) return;
+    openBtn?.addEventListener('click', () => { sheet.style.display = 'flex'; });
+    closeBtn?.addEventListener('click', () => { sheet.style.display = 'none'; });
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.style.display = 'none'; });
+  }
+  wireSheet('controlsSheetBtn', 'controlsSheet', 'controlsSheetClose');
+  wireSheet('moreSheetBtn', 'moreSheet', 'moreSheetClose');
+  document.getElementById('controlsSheet')?.querySelectorAll('#syncNowBtn, #cloudAuthBtn, #demoModeBtn, #topClearAllBtn').forEach((el) => {
+    el.addEventListener('click', () => {
+      const cs = document.getElementById('controlsSheet');
+      if (cs) cs.style.display = 'none';
+    });
   });
 
   refreshCloudBtn();

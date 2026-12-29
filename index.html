@@ -2,133 +2,204 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>V-CONTROL (NM) v3.10.0 — Connect to Control</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>V-CONTROL (NM) v4.0.0 — Connect to Control</title>
   <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA with Tally Prime XML/JSON/Excel import, Month-End Closeout PDF, Voice Command dictation, A4/A5 PDF order sharing, physical stock verification, WhatsApp inbox, Aoede voice coach, and employee TA/DA/BA." />
-  <meta name="theme-color" content="#0A0D12" />
+  <meta name="theme-color" content="#090C10" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/V-CONTROL_Favicon_32x32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./css/styles.css?v=3.10.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=4.0.0" />
 </head>
 <body>
   <div class="app-shell">
+    <!-- Desktop Sidebar -->
     <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
-      <div class="brand" style="flex-direction:column;align-items:flex-start;gap:4px;">
-        <img src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:184px;height:auto;display:block;" />
-        <span style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#00B87C;font-weight:700;">Connect to Control · NM · v3.10.0</span>
+      <div class="brand">
+        <img src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:176px;height:auto;display:block;" />
+        <span class="brand-sub">Connect to Control · NM</span>
       </div>
       <div id="navContainer"></div>
     </aside>
 
+    <!-- Main Content -->
     <div class="main">
+      <!-- Minimal Apple HIG Topbar -->
       <header class="topbar">
         <div class="topbar-title">
-          <h2 id="pageTitle">Executive Dashboard</h2>
-          <small id="pageSubtitle">Live operational overview & daily decision triage</small>
+          <h2 id="pageTitle">Command Center</h2>
+          <small id="pageSubtitle">Role-isolated KPIs, risk chart &amp; triage</small>
         </div>
         <div class="topbar-controls">
-          <span class="badge b-info mono" id="appVersionBadge" title="App Build Version" style="font-size:11px;padding:5px 9px;">v3.10.0</span>
-          <button class="btn btn-sm" id="voiceCmdOpenBtn" type="button" title="Dictate voice commands to update stock, phone, orders, or navigate" style="background:rgba(242,169,0,0.16);border-color:rgba(242,169,0,0.5);color:#F2A900;font-weight:700;">🎤 Voice Cmd</button>
-          <button class="btn btn-sm" id="demoModeBtn" type="button" title="Toggle isolated Demo/Sample data">Demo</button>
-          <button class="btn btn-sm" id="topClearAllBtn" type="button" title="Clear all data to start fresh" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear</button>
           <span class="sync-pill" id="syncPill" title="Live cross-device sync every 30s">
             <span class="sync-dot"></span>
             <span id="syncLabel">Synced · 30s</span>
           </span>
-          <button class="btn btn-sm" id="syncNowBtn" type="button">Sync Now</button>
-          <button class="btn btn-sm" id="cloudAuthBtn" type="button">Login</button>
-          <select id="roleSelect" aria-label="Active user role"></select>
+          <button class="btn btn-sm" id="voiceCmdOpenBtn" type="button" aria-label="Voice Command Dictation">🎤 Voice</button>
+          <button class="btn btn-sm" id="controlsSheetBtn" type="button" aria-label="Open Controls and Account">⋯</button>
         </div>
       </header>
 
-      <div id="demoBanner" style="display:none;background:rgba(242,169,0,0.16);border-bottom:1px solid rgba(242,169,0,0.45);padding:8px 20px;font-size:12px;color:#FDE68A;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-        <span><strong>DEMO / SAMPLE MODE ACTIVE</strong> — Sample data is completely isolated and will <strong>never mix</strong> with your real Tally Prime files.</span>
-        <button class="btn btn-sm" id="exitDemoBannerBtn" type="button" style="background:#F2A900;color:#0A0D12;border-color:#F2A900;font-weight:700;">Exit Demo &amp; Clear to Fresh</button>
+      <!-- Isolated Demo Banner -->
+      <div id="demoBanner" class="demo-banner">
+        <span><strong>Demo Mode Active</strong> — Sample data stays isolated and never mixes with real Tally uploads.</span>
+        <button class="btn btn-primary btn-sm" id="exitDemoBannerBtn" type="button">Exit Demo &amp; Clear</button>
       </div>
 
       <main class="content" id="viewRoot"></main>
     </div>
   </div>
 
-  <!-- Fixed corner version stamp -->
-  <div class="mono" style="position:fixed;bottom:10px;left:10px;font-size:11px;color:#98A4B3;background:rgba(10,13,18,0.85);border:1px solid rgba(255,255,255,0.12);padding:3px 8px;border-radius:99px;z-index:50;pointer-events:none;">
-    V-CONTROL (NM) · v3.10.0
+  <!-- Mobile-First Thumb-Friendly Bottom Tab Bar (5 Tabs Max) -->
+  <nav class="bottom-tabs" id="bottomTabs" aria-label="Quick Navigation">
+    <button class="tab-btn active" data-tab="dashboard" type="button">
+      <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 001 1h12a1 1 0 001-1V9.5"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="tab-btn" data-tab="orders" type="button">
+      <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+      <span>Orders</span>
+    </button>
+    <button class="tab-btn" data-tab="dealers" type="button">
+      <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16 14.5a5 5 0 015.5 5"/></svg>
+      <span>Dealers</span>
+    </button>
+    <button class="tab-btn" data-tab="tours" type="button">
+      <svg viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 1112 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
+      <span>Tours</span>
+    </button>
+    <button class="tab-btn" id="moreSheetBtn" type="button">
+      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
+      <span>More</span>
+    </button>
+  </nav>
+
+  <!-- Subtle Desktop Corner Version Stamp -->
+  <div class="mono corner-version" style="position:fixed;bottom:12px;left:16px;font-size:11px;color:var(--text-muted);background:rgba(13,17,23,0.88);border:1px solid var(--border);padding:3px 10px;border-radius:999px;z-index:50;pointer-events:none;">
+    v4.0.0
   </div>
 
-  <!-- Login Modal -->
-  <div id="cloudAuthModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);z-index:1000;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="width:100%;max-width:380px;">
-      <h3 style="margin:0 0 6px;font-size:16px;">V-CONTROL (NM) Login</h3>
-      <p style="margin:0 0 14px;font-size:12px;color:var(--text-muted);">Sign in with your Owner-assigned <strong>User ID &amp; Password</strong> or your Supabase <strong>Cloud Email</strong>.</p>
-      <form id="cloudAuthForm" style="display:flex;flex-direction:column;gap:10px;">
-        <input id="cloudEmail" type="text" required placeholder="User ID or Email" autocomplete="username" />
-        <input id="cloudPass" type="password" required placeholder="Password / PIN" autocomplete="current-password" />
-        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
-          <button class="btn btn-sm" id="cloudCancelBtn" type="button">Cancel</button>
-          <button class="btn btn-primary btn-sm" type="submit">Login</button>
+  <!-- Quick Controls & Account Bottom Sheet (Progressive Disclosure) -->
+  <div id="controlsSheet" class="sheet-backdrop center-desktop" role="dialog" aria-modal="true" aria-label="Controls and Account">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div>
+          <h3 style="margin:0;font-size:17px;font-weight:700;">Controls &amp; Account</h3>
+          <small style="color:var(--text-muted);">Build <span id="appVersionBadge" class="mono">v4.0.0</span> · V-CONTROL (NM)</small>
+        </div>
+        <button class="btn btn-ghost btn-icon" id="controlsSheetClose" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="field" style="margin-bottom:16px;">
+        <label class="field-label" for="roleSelect">Active User Role</label>
+        <select id="roleSelect" aria-label="Active user role"></select>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+        <button class="sheet-row-item" id="syncNowBtn" type="button"><span>Sync Now (Cloud &amp; Devices)</span><span class="mono" style="color:var(--ok);">●</span></button>
+        <button class="sheet-row-item" id="cloudAuthBtn" type="button">Login</button>
+        <button class="sheet-row-item" id="demoModeBtn" type="button">Demo</button>
+        <button class="sheet-row-item" id="topClearAllBtn" type="button" style="color:#FB7185;border-color:rgba(244,63,94,0.3);"><span>Clear All Data (Start Fresh)</span><span>🗑</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- More Modules Bottom Sheet (Mobile-First Progressive Disclosure) -->
+  <div id="moreSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="More Modules">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;font-size:17px;font-weight:700;">All Modules</h3>
+        <button class="btn btn-ghost btn-icon" id="moreSheetClose" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="moreSheetGrid" class="sheet-grid"></div>
+    </div>
+  </div>
+
+  <!-- Login Sheet -->
+  <div id="cloudAuthModal" class="sheet-backdrop center-desktop" role="dialog" aria-modal="true" aria-label="Login">
+    <div class="sheet-panel" style="max-width:400px;">
+      <div class="sheet-handle"></div>
+      <h3 style="margin:0 0 6px;font-size:18px;font-weight:700;">V-CONTROL (NM) Login</h3>
+      <p style="margin:0 0 16px;font-size:13px;color:var(--text-muted);">Sign in with your Owner-assigned <strong>User ID &amp; Password</strong> or your Supabase <strong>Cloud Email</strong>.</p>
+      <form id="cloudAuthForm" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="field">
+          <label class="field-label" for="cloudEmail">User ID or Email</label>
+          <input id="cloudEmail" type="text" required placeholder="Enter User ID or Email" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="cloudPass">Password / PIN</label>
+          <input id="cloudPass" type="password" required placeholder="Enter Password or PIN" autocomplete="current-password" />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+          <button class="btn btn-ghost" id="cloudCancelBtn" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Login</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Voice Command Dictation Modal -->
-  <div id="voiceCmdModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);z-index:1001;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="width:100%;max-width:520px;border-color:rgba(242,169,0,0.5);">
+  <!-- Voice Command Dictation Sheet -->
+  <div id="voiceCmdModal" class="sheet-backdrop center-desktop" role="dialog" aria-modal="true" aria-label="Voice Command Dictation">
+    <div class="sheet-panel" style="max-width:520px;">
+      <div class="sheet-handle"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <h3 style="margin:0;font-size:16px;">🎤 Voice Command Dictation</h3>
-        <button class="btn btn-sm" id="voiceCmdCloseBtn" type="button">✕ Close</button>
+        <h3 style="margin:0;font-size:17px;font-weight:700;">Voice Command</h3>
+        <button class="btn btn-ghost btn-icon" id="voiceCmdCloseBtn" type="button" aria-label="Close">✕</button>
       </div>
-      <p style="margin:0 0 10px;font-size:12px;color:var(--text-muted);">Speak or type a command to navigate or modify records. Every data edit shows a preview before applying.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <button class="btn btn-primary btn-sm" id="vcMicBtn" type="button">🎤 Start Dictating</button>
-        <select id="vcLangSelect" style="padding:5px 8px;">
+      <p style="margin:0 0 16px;font-size:13px;color:var(--text-muted);">Dictate or type a command. Data edits always show a preview before applying.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn btn-primary" id="vcMicBtn" type="button">🎤 Start Dictating</button>
+        <select id="vcLangSelect">
           <option value="en-IN">English (India)</option>
           <option value="kn-IN">Kannada (India)</option>
         </select>
-        <button class="btn btn-sm" id="vcUndoBtn" type="button" style="display:none;">↶ Undo Last</button>
+        <button class="btn" id="vcUndoBtn" type="button" style="display:none;">↶ Undo</button>
       </div>
-      <div id="vcStatus" class="mono" style="font-size:11px;color:#00B87C;margin-bottom:8px;">Ready — tap Start Dictating or type below.</div>
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
-        <input id="vcInput" placeholder='e.g. "Update stock of MCB to 40" or "Open month close"' style="flex:1;" />
-        <button class="btn btn-primary btn-sm" id="vcParseBtn" type="button">Preview</button>
+      <div id="vcStatus" class="mono" style="font-size:11px;color:var(--ok);margin-bottom:8px;">Ready — tap Start Dictating or type below.</div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="vcInput" placeholder='e.g. "Update stock of MCB to 40"' style="flex:1;" />
+        <button class="btn btn-primary" id="vcParseBtn" type="button">Preview</button>
       </div>
-      <div id="vcPreviewBox" style="display:none;border:1px solid var(--border);border-radius:10px;padding:10px;background:rgba(255,255,255,0.03);margin-bottom:10px;">
+      <div id="vcPreviewBox" style="display:none;border:1px solid var(--border-strong);border-radius:14px;padding:12px;background:var(--primary-soft);margin-bottom:12px;">
         <div id="vcPreviewText" style="font-size:13px;font-weight:600;margin-bottom:8px;"></div>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-primary btn-sm" id="vcApplyBtn" type="button">✓ Apply Change</button>
-          <button class="btn btn-sm" id="vcCancelPreviewBtn" type="button">Cancel</button>
+          <button class="btn btn-primary btn-sm" id="vcApplyBtn" type="button">✓ Apply</button>
+          <button class="btn btn-ghost btn-sm" id="vcCancelPreviewBtn" type="button">Cancel</button>
         </div>
       </div>
-      <div style="font-size:11px;color:var(--text-muted);line-height:1.6;">
-        <strong>Examples:</strong><br/>
-        • <code>Update stock of MCB to 45</code><br/>
-        • <code>Set phone of Sri Lakshmi to 9845011204</code><br/>
-        • <code>Add order for Sri Lakshmi 10 MCB</code><br/>
-        • <code>Add reminder follow up Bidar payment</code><br/>
-        • <code>Open month close</code> · <code>Open dealers</code> · <code>Search product RCCB</code>
-      </div>
+      <details class="disclosure">
+        <summary>Example Voice Commands</summary>
+        <div class="disclosure-body" style="font-size:12px;color:var(--text-secondary);">
+          <div>• <code>Update stock of MCB to 45</code></div>
+          <div>• <code>Set phone of Sri Lakshmi to 9845011204</code></div>
+          <div>• <code>Add order for Sri Lakshmi 10 MCB</code></div>
+          <div>• <code>Add reminder follow up Bidar payment</code></div>
+          <div>• <code>Open month close</code> · <code>Open dealers</code></div>
+        </div>
+      </details>
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="./js/tally-parser.js?v=3.10.0"></script>
-  <script src="./js/supabase-client.js?v=3.10.0"></script>
-  <script src="./js/india-places.js?v=3.10.0"></script>
-  <script src="./js/voice-coach.js?v=3.10.0"></script>
-  <script src="./js/voice-commands.js?v=3.10.0"></script>
-  <script src="./js/order-pdf.js?v=3.10.0"></script>
-  <script src="./js/month-close.js?v=3.10.0"></script>
-  <script src="./js/data.js?v=3.10.0"></script>
-  <script src="./js/app.js?v=3.10.0"></script>
+  <script src="./js/tally-parser.js?v=4.0.0"></script>
+  <script src="./js/supabase-client.js?v=4.0.0"></script>
+  <script src="./js/india-places.js?v=4.0.0"></script>
+  <script src="./js/voice-coach.js?v=4.0.0"></script>
+  <script src="./js/voice-commands.js?v=4.0.0"></script>
+  <script src="./js/order-pdf.js?v=4.0.0"></script>
+  <script src="./js/month-close.js?v=4.0.0"></script>
+  <script src="./js/data.js?v=4.0.0"></script>
+  <script src="./js/app.js?v=4.0.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!reloaded) { reloaded = true; window.location.reload(); }
       });
-      navigator.serviceWorker.register('./sw.js?v=3.10.0').then((reg) => reg.update()).catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=4.0.0').then((reg) => reg.update()).catch(() => {});
     }
   </script>
 </body>
