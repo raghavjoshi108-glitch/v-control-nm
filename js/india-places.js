@@ -131,9 +131,137 @@ window.IndiaPlaces = (function () {
     }
   }
 
+  const GMAPS_KEY_STORAGE = 'v_control_nm_gmaps_key';
+  let gmapsLoading = null;
+  let gmapsService = null;
+
+  function getGoogleKey() {
+    try { return (localStorage.getItem(GMAPS_KEY_STORAGE) || '').trim(); } catch (_) { return ''; }
+  }
+
+  function setGoogleKey(key) {
+    const clean = String(key || '').trim();
+    try {
+      if (clean) localStorage.setItem(GMAPS_KEY_STORAGE, clean);
+      else localStorage.removeItem(GMAPS_KEY_STORAGE);
+    } catch (_) {}
+    gmapsService = null;
+    gmapsLoading = null;
+    return clean;
+  }
+
+  function loadGoogleMaps(apiKey) {
+    const key = (apiKey || getGoogleKey()).trim();
+    if (!key) return Promise.resolve(null);
+    if (window.google?.maps?.places?.AutocompleteService) {
+      if (!gmapsService) gmapsService = new window.google.maps.places.AutocompleteService();
+      return Promise.resolve(gmapsService);
+    }
+    if (gmapsLoading) return gmapsLoading;
+    gmapsLoading = new Promise((resolve) => {
+      const existing = document.getElementById('gmapsPlacesSdk');
+      if (existing) existing.remove();
+      const s = document.createElement('script');
+      s.id = 'gmapsPlacesSdk';
+      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places`;
+      s.async = true;
+      s.defer = true;
+      s.onload = () => {
+        if (window.google?.maps?.places?.AutocompleteService) {
+          gmapsService = new window.google.maps.places.AutocompleteService();
+          resolve(gmapsService);
+        } else {
+          resolve(null);
+        }
+      };
+      s.onerror = () => {
+        gmapsLoading = null;
+        resolve(null);
+      };
+      document.head.appendChild(s);
+    });
+    return gmapsLoading;
+  }
+
+  function queryGooglePredictions(query) {
+    return new Promise((resolve) => {
+      loadGoogleMaps().then((svc) => {
+        if (!svc) return resolve([]);
+        try {
+          svc.getPlacePredictions(
+            { input: query, componentRestrictions: { country: 'in' } },
+            (predictions, status) => {
+              if (status === 'OK' && Array.isArray(predictions)) {
+                resolve(predictions.map((p) => ({
+                  label: p.structured_formatting?.main_text || p.description.split(',')[0],
+                  sub: p.structured_formatting?.secondary_text || p.description,
+                  value: p.description.replace(/, India$/i, ''),
+                  source: 'Google Maps'
+                })));
+              } else {
+                resolve([]);
+              }
+            }
+          );
+        } catch (_) {
+          resolve([]);
+        }
+      });
+    });
+  }
+
+  /**
+   * Unified live autocomplete for From / To inputs:
+   * 1. Google Maps Places API (when API key is configured)
+   * 2. Pre-loaded Pan-India directory (instant, works offline)
+   * 3. India Post live PIN/post-office fallback (when online & no local hit)
+   */
+  async function suggestPlaces(query) {
+    const q = String(query || '').trim();
+    if (!q) {
+      return LOCAL_DB.slice(0, 8).map((p) => ({
+        label: p.village,
+        sub: `${p.taluk}, ${p.district} · ${p.pin}`,
+        value: `${p.village} (${p.pin})`,
+        source: 'Pre-loaded'
+      }));
+    }
+
+    const hasKey = !!getGoogleKey();
+    if (hasKey && q.length >= 2) {
+      const gHits = await queryGooglePredictions(q);
+      if (gHits.length) return gHits.slice(0, 8);
+    }
+
+    const localHits = searchLocal(q).slice(0, 8).map((p) => ({
+      label: p.village,
+      sub: `${p.taluk}, ${p.district}, ${p.state} · ${p.pin}`,
+      value: `${p.village} (${p.pin})`,
+      source: 'Pre-loaded'
+    }));
+
+    if (localHits.length > 0 && !/^\d{6}$/.test(q)) {
+      return localHits;
+    }
+
+    const online = await lookupOnline(q);
+    if (online.source === 'india-post-live' && online.results.length) {
+      return online.results.slice(0, 8).map((p) => ({
+        label: p.village,
+        sub: `${p.taluk}, ${p.district}, ${p.state} · ${p.pin}`,
+        value: `${p.village} (${p.pin})`,
+        source: 'India Post'
+      }));
+    }
+    return localHits;
+  }
+
   function formatLabel(p) {
     return `${p.village} (${p.taluk}, ${p.district}, ${p.state} - ${p.pin})`;
   }
 
-  return { LOCAL_DB, searchLocal, lookupOnline, formatLabel };
+  return {
+    LOCAL_DB, searchLocal, lookupOnline, formatLabel,
+    getGoogleKey, setGoogleKey, loadGoogleMaps, suggestPlaces
+  };
 })();

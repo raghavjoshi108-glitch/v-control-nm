@@ -460,41 +460,61 @@
           }).join('')}
         </div>
 
-        <!-- Progressive Disclosure: Pan-India Place & PIN Finder -->
+        <!-- Progressive Disclosure: Pan-India Place, PIN & Google Maps Places -->
         <details class="disclosure">
-          <summary><span>Find Place or 6-Digit PIN Code</span><span class="mono" style="font-size:11px;color:var(--text-muted);font-weight:500;">${esc(lastPinSource)}</span></summary>
+          <summary><span>Place Search &amp; Google Maps Settings</span><span style="font-size:11px;color:var(--text-secondary);font-weight:500;">${window.IndiaPlaces?.getGoogleKey?.() ? 'Google Maps Active' : esc(lastPinSource)}</span></summary>
           <div class="disclosure-body">
             <div style="display:flex;gap:8px;">
               <input id="pinQuery" placeholder="Jewargi, Sindagi, Vijayapura, or 585101..." style="flex:1;" />
               <button class="btn" id="pinSearchBtn" type="button">Search</button>
             </div>
             ${lastPinResults.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:4px;">${lastPinResults.slice(0, 8).map((p, i) => `<button class="btn btn-sm" type="button" data-pick-place="${i}">+ ${esc(p.village)} (${esc(p.pin)})</button>`).join('')}</div>` : ''}
+            <div style="padding-top:12px;margin-top:4px;border-top:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;">
+              <label class="field-label" for="gmapsKeyInput">Google Maps Places API Key (optional — enables live Google Places autocomplete)</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input id="gmapsKeyInput" type="password" value="${esc(window.IndiaPlaces?.getGoogleKey?.() || '')}" placeholder="AIza... (leave blank for built-in Pan-India places)" style="flex:1;min-width:200px;" />
+                <button class="btn btn-sm" id="gmapsKeySaveBtn" type="button">Save Key</button>
+                ${window.IndiaPlaces?.getGoogleKey?.() ? `<button class="btn btn-ghost btn-sm" id="gmapsKeyClearBtn" type="button">Clear</button>` : ''}
+              </div>
+            </div>
           </div>
         </details>
 
         <!-- Timed Route Intervals -->
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:14px;">Route Stops <span style="color:var(--text-muted);font-weight:500;">(${draftIntervals.length} leg${draftIntervals.length === 1 ? '' : 's'} · ${draftKm} km)</span></strong>
+            <strong style="font-size:14px;">Route Stops <span style="color:var(--text-secondary);font-weight:500;">(${draftIntervals.length} leg${draftIntervals.length === 1 ? '' : 's'} · ${draftKm} km)</span></strong>
             <button class="btn btn-sm" id="addIntervalBtn" type="button">+ Add Stop</button>
           </div>
           ${draftIntervals.map((iv, idx) => `
             <div class="triage-row" style="flex-direction:column;align-items:stretch;gap:16px;padding:16px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span class="badge b-info mono">Stop ${idx + 1}</span>
-                  <select data-iv-field="slot" data-iv-idx="${idx}" style="min-height:32px;font-size:12px;padding:4px 10px;">
+                  <span class="badge b-info">Stop ${idx + 1}</span>
+                  <select data-iv-field="slot" data-iv-idx="${idx}" style="min-height:36px;font-size:12px;padding:4px 10px;">
                     ${['Morning (09:00–12:30)', 'Afternoon (13:30–17:00)', 'Evening (17:30–20:00)', 'Night Halt / Lodge'].map((opt) => `<option ${iv.slot === opt ? 'selected' : ''}>${opt}</option>`).join('')}
                   </select>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;">
-                  <button class="btn btn-sm" type="button" data-stamp-iv="${idx}" style="${iv.stampedAt ? 'border-color:rgba(16,185,129,0.45);color:#34D399;' : ''}">${iv.stampedAt ? '✓ ' + esc(iv.stampedAt) : '📍 Stamp'}</button>
-                  ${draftIntervals.length > 1 ? `<button class="btn btn-ghost btn-sm" type="button" data-rm-iv="${idx}" style="color:var(--danger);" aria-label="Remove stop">✕</button>` : ''}
+                  <button class="btn btn-sm" type="button" data-stamp-iv="${idx}" style="${iv.stampedAt ? 'border-color:var(--ok);color:var(--ok-text);' : ''}">${iv.stampedAt ? 'Stamped ' + esc(iv.stampedAt) : 'Stamp'}</button>
+                  ${draftIntervals.length > 1 ? `<button class="btn btn-ghost btn-sm" type="button" data-rm-iv="${idx}" style="color:var(--danger-text);" aria-label="Remove stop">✕</button>` : ''}
                 </div>
               </div>
               <div class="grid-4">
-                <div class="field"><label class="field-label">From</label><input data-iv-field="from" data-iv-idx="${idx}" value="${esc(iv.from)}" placeholder="Starting place" /></div>
-                <div class="field"><label class="field-label">To</label><input data-iv-field="to" data-iv-idx="${idx}" value="${esc(iv.to)}" placeholder="Destination" /></div>
+                <div class="field">
+                  <label class="field-label">From</label>
+                  <div class="place-ac-wrap">
+                    <input data-iv-field="from" data-iv-idx="${idx}" data-ac-input="${idx}-from" value="${esc(iv.from)}" placeholder="Type place or PIN..." autocomplete="off" />
+                    <div class="place-ac-list" data-ac-list="${idx}-from"></div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label">To</label>
+                  <div class="place-ac-wrap">
+                    <input data-iv-field="to" data-iv-idx="${idx}" data-ac-input="${idx}-to" value="${esc(iv.to)}" placeholder="Type place or PIN..." autocomplete="off" />
+                    <div class="place-ac-list" data-ac-list="${idx}-to"></div>
+                  </div>
+                </div>
                 <div class="field"><label class="field-label">Distance (km)</label><input data-iv-field="km" data-iv-idx="${idx}" type="number" min="0" value="${iv.km}" placeholder="0" /></div>
                 <div class="field"><label class="field-label">Dealers Met</label><input data-iv-field="dealers" data-iv-idx="${idx}" value="${esc(iv.dealers)}" placeholder="Dealer names" /></div>
               </div>
@@ -958,7 +978,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.1.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1207,6 +1227,67 @@
         const f = el.dataset.ivField;
         draftIntervals[idx][f] = (f === 'km' || f === 'lodging') ? Number(el.value || 0) : el.value;
       });
+    });
+
+    // Inline Google Maps / Pre-loaded Pan-India autocomplete on every From & To input
+    root.querySelectorAll('[data-ac-input]').forEach((inp) => {
+      const key = inp.dataset.acInput;
+      const list = root.querySelector(`[data-ac-list="${key}"]`);
+      if (!list || !window.IndiaPlaces?.suggestPlaces) return;
+      let timer = null;
+      const renderItems = (items) => {
+        if (!items.length) {
+          list.innerHTML = `<div style="padding:10px;font-size:12px;color:var(--text-secondary);">No matches found — keep typing or enter a 6-digit PIN.</div>`;
+          list.style.display = 'block';
+          return;
+        }
+        list.innerHTML = items.map((it, i) => `
+          <button type="button" class="place-ac-item" data-ac-pick="${i}">
+            <div class="place-ac-main">
+              <div class="place-ac-title">${esc(it.label)}</div>
+              <div class="place-ac-sub">${esc(it.sub)}</div>
+            </div>
+            <span class="place-ac-src">${esc(it.source)}</span>
+          </button>`).join('');
+        list.style.display = 'block';
+        list.querySelectorAll('[data-ac-pick]').forEach((btn) => {
+          btn.onmousedown = (ev) => {
+            ev.preventDefault();
+            const chosen = items[Number(btn.dataset.acPick)];
+            if (!chosen) return;
+            inp.value = chosen.value;
+            const idx = Number(inp.dataset.ivIdx);
+            const f = inp.dataset.ivField;
+            if (draftIntervals[idx]) draftIntervals[idx][f] = chosen.value;
+            list.style.display = 'none';
+            toast(`${f === 'from' ? 'From' : 'To'}: ${chosen.label}`);
+          };
+        });
+      };
+      const trigger = () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          const items = await window.IndiaPlaces.suggestPlaces(inp.value);
+          renderItems(items);
+        }, 160);
+      };
+      inp.addEventListener('focus', trigger);
+      inp.addEventListener('input', trigger);
+      inp.addEventListener('blur', () => { setTimeout(() => { list.style.display = 'none'; }, 180); });
+    });
+
+    root.querySelector('#gmapsKeySaveBtn')?.addEventListener('click', () => {
+      const k = (root.querySelector('#gmapsKeyInput')?.value || '').trim();
+      if (!window.IndiaPlaces?.setGoogleKey) return;
+      window.IndiaPlaces.setGoogleKey(k);
+      if (k) window.IndiaPlaces.loadGoogleMaps(k);
+      renderAll();
+      toast(k ? 'Google Maps Places key saved — active on From & To!' : 'Cleared key — using pre-loaded Pan-India places.');
+    });
+    root.querySelector('#gmapsKeyClearBtn')?.addEventListener('click', () => {
+      window.IndiaPlaces?.setGoogleKey?.('');
+      renderAll();
+      toast('Cleared Google Maps key — using pre-loaded Pan-India places.');
     });
     root.querySelectorAll('[data-iv-halt]').forEach((el) => el.onchange = () => {
       draftIntervals[Number(el.dataset.ivHalt)].halt = el.checked;
