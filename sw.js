@@ -1,18 +1,18 @@
-const CACHE_NAME = 'v-control-nm-v6.3.0';
+const CACHE_NAME = 'v-control-nm-v6.3.1';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/styles.css?v=6.3.0',
-  './js/tally-parser.js?v=6.3.0',
-  './js/supabase-client.js?v=6.3.0',
-  './js/india-places.js?v=6.3.0',
-  './js/voice-coach.js?v=6.3.0',
-  './js/voice-commands.js?v=6.3.0',
-  './js/order-pdf.js?v=6.3.0',
-  './js/month-close.js?v=6.3.0',
-  './js/data.js?v=6.3.0',
-  './js/app.js?v=6.3.0'
+  './css/styles.css?v=6.3.1',
+  './js/tally-parser.js?v=6.3.1',
+  './js/supabase-client.js?v=6.3.1',
+  './js/india-places.js?v=6.3.1',
+  './js/voice-coach.js?v=6.3.1',
+  './js/voice-commands.js?v=6.3.1',
+  './js/order-pdf.js?v=6.3.1',
+  './js/month-close.js?v=6.3.1',
+  './js/data.js?v=6.3.1',
+  './js/app.js?v=6.3.1'
 ];
 
 self.addEventListener('install', (event) => {

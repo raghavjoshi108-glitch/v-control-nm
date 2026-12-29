@@ -14,8 +14,10 @@
   let draftStops = ['Kalaburagi HO (585101)'];
   let draftTourDay = 1;
   let draftIntervals = [
-    { slot: 'Morning (09:00–12:30)', from: 'Kalaburagi', to: '', km: 0, dealers: '', halt: false, lodgeName: '', lodging: 0, stampedAt: '' }
+    { slot: 'Morning (09:00–12:30)', from: 'Kalaburagi', to: '', km: 0, dealers: '', halt: false, lodgeName: '', lodgePhone: '', lodging: 0, stampedAt: '' }
   ];
+  let draftTaAmount = '';
+  let draftTaNote = '';
   let stockSearchQuery = '';
   let stockCategoryFilter = 'All';
   let orderProductQuery = '';
@@ -457,6 +459,13 @@
     </div>`;
   }
 
+  function tourTaAmount(t, rates) {
+    if (t && t.taAmount != null && t.taAmount !== '' && Number.isFinite(Number(t.taAmount))) {
+      return Math.max(0, Number(t.taAmount));
+    }
+    return Number(t?.km || 0) * Number(t?.taRate || rates.taPerKm);
+  }
+
   function renderTours() {
     const isOwner = activeRoleId === 'owner';
     const rates = getRates();
@@ -469,6 +478,8 @@
     const selectedDayIso = addDaysIso(startIso, draftTourDay - 1);
 
     const draftKm = draftIntervals.reduce((s, iv) => s + Number(iv.km || 0), 0);
+    const autoTa = Math.round(draftKm * rates.taPerKm);
+    const draftTa = draftTaAmount !== '' && Number.isFinite(Number(draftTaAmount)) ? Math.max(0, Number(draftTaAmount)) : autoTa;
     const draftHasStay = draftIntervals.some((iv) => !!iv.halt);
     const draftDa = draftHasStay ? rates.daWithStay : rates.daWithoutStay;
     const draftLodge = draftIntervals.reduce((s, iv) => s + (iv.halt ? Number(iv.lodging || rates.fixedLodgeCost) : 0), 0);
@@ -477,7 +488,7 @@
     const draftDealersCount = draftDealersSet.size;
 
     const cycleDealersCount = visibleTours.reduce((sum, t) => sum + (Array.isArray(t.dealersVisited) ? t.dealersVisited.length : 0), 0);
-    const cycleTotal = visibleTours.reduce((s, t) => s + Number(t.km || 0) * Number(t.taRate || rates.taPerKm) + Number(t.da || 0) + (t.stay ? Number(t.lodging || 0) : 0), 0);
+    const cycleTotal = visibleTours.reduce((s, t) => s + tourTaAmount(t, rates) + Number(t.da || 0) + (t.stay ? Number(t.lodging || 0) : 0), 0);
 
     const visibleLeaves = isOwner
       ? (state.leaveRequests || [])
@@ -677,12 +688,22 @@
             <input name="date" type="hidden" value="${esc(selectedDayIso)}" />
           </div>
           <div class="field">
+            <label class="field-label" for="taAmountInput">TA / Travel Expense (₹)</label>
+            <input id="taAmountInput" name="taAmount" type="number" min="0" step="1" value="${draftTa}" placeholder="Auto: ${autoTa}" />
+            <small style="font-size:11px;color:var(--text-secondary);">Auto ${draftKm} km × ₹${rates.taPerKm} = ₹${autoTa} (editable)</small>
+          </div>
+          <div class="field">
+            <label class="field-label" for="taNoteInput">TA Mode / Note</label>
+            <input id="taNoteInput" name="taNote" type="text" value="${esc(draftTaNote)}" placeholder="Fuel, bus, train, auto, toll..." />
+          </div>
+          <div class="field">
             <label class="field-label">DA · ${draftHasStay ? 'With Stay' : 'Without Stay'} (Fixed)</label>
-            <input name="da" type="number" value="${draftDa}" ${isOwner ? '' : 'readonly'} title="Fixed by Owner" />
+            <input name="da" type="number" value="${draftDa}" ${isOwner ? '' : 'readonly'} title="Fixed by Employer" />
+            <small style="font-size:11px;color:var(--text-secondary);">${isOwner ? 'Owner can override' : 'Fixed by Employer'}</small>
           </div>
           <div class="field">
             <span class="field-label">Estimated Claim</span>
-            <div style="min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--text-primary);">TA ${inr(draftKm * rates.taPerKm)} + DA ${inr(draftDa)} + Lodge ${inr(draftLodge)}</div>
+            <div id="draftClaimSummary" style="min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--text-primary);">TA ${inr(draftTa)} + DA ${inr(draftDa)} + Lodge ${inr(draftLodge)}</div>
           </div>
           <button class="btn btn-primary" type="submit" style="min-height:48px;font-size:14px;">Save Day ${draftTourDay} Claim</button>
         </form>
@@ -692,7 +713,8 @@
       <div style="display:flex;flex-direction:column;gap:12px;">
         ${visibleTours.map((t) => {
           const i = state.tours.indexOf(t);
-          const tot = Number(t.km || 0) * Number(t.taRate || rates.taPerKm) + Number(t.da || 0) + (t.stay ? Number(t.lodging || 0) : 0);
+          const taVal = tourTaAmount(t, rates);
+          const tot = taVal + Number(t.da || 0) + (t.stay ? Number(t.lodging || 0) : 0);
           const dvCount = Array.isArray(t.dealersVisited) ? t.dealersVisited.length : 0;
           return `<div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -700,6 +722,7 @@
                 <span class="badge b-info">${t.dayNumber ? 'Day ' + t.dayNumber : 'Tour'}</span>
                 <strong style="margin-left:6px;">${esc(t.employee)}</strong> · <small style="color:var(--text-secondary);">${fmtDDMMYY(t.date)} · ${dvCount} dealer${dvCount === 1 ? '' : 's'} visited</small>
                 <div style="font-size:13px;color:var(--accent-text);font-weight:600;margin-top:4px;">${(t.stops || []).map(esc).join(' → ')} (${t.km} km)</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">TA ${inr(taVal)}${t.taNote ? ' (' + esc(t.taNote) + ')' : ''} · DA ${inr(t.da || 0)}${t.stay ? ' · Lodge ' + inr(t.lodging || 0) : ''}</div>
                 ${t.intervals?.length ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${t.intervals.map((iv) => `${esc(iv.slot)}: ${esc(iv.from)}→${esc(iv.to)}${iv.dealers ? ' [' + esc(iv.dealers) + ']' : ''}${iv.halt ? ' · Lodge: ' + esc(iv.lodgeName || 'Booked') + (iv.lodgePhone ? ' (' + esc(iv.lodgePhone) + ')' : '') + ' ' + inr(iv.lodging) : ''}`).join(' | ')}</div>` : ''}
               </div>
               <div style="display:flex;gap:8px;align-items:center;">
@@ -1164,7 +1187,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.3.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.3.1</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1508,6 +1531,18 @@
         srcEl.textContent = res.source;
         srcEl.style.color = 'var(--accent-text)';
       }
+      if (draftTaAmount === '') {
+        const rates = getRates();
+        const totalKm = draftIntervals.reduce((s, x) => s + Number(x.km || 0), 0);
+        const autoTa = Math.round(totalKm * rates.taPerKm);
+        const taInp = root.querySelector('#taAmountInput');
+        if (taInp) taInp.value = autoTa;
+        const hasStay = draftIntervals.some((x) => !!x.halt);
+        const daVal = hasStay ? rates.daWithStay : rates.daWithoutStay;
+        const lodgeVal = draftIntervals.reduce((s, x) => s + (x.halt ? Number(x.lodging || rates.fixedLodgeCost) : 0), 0);
+        const sumEl = root.querySelector('#draftClaimSummary');
+        if (sumEl) sumEl.textContent = `TA ${inr(autoTa)} + DA ${inr(daVal)} + Lodge ${inr(lodgeVal)}`;
+      }
       toast(`Auto KM: ${res.km} km (${res.source})`);
     }
 
@@ -1706,11 +1741,29 @@
       renderAll();
       toast(`Added ${label} to stop`);
     });
+    root.querySelector('#taAmountInput')?.addEventListener('input', (e) => {
+      draftTaAmount = String(e.target.value ?? '').trim();
+      const rates = getRates();
+      const km = draftIntervals.reduce((s, iv) => s + Number(iv.km || 0), 0);
+      const hasStay = draftIntervals.some((iv) => !!iv.halt);
+      const taVal = draftTaAmount !== '' && Number.isFinite(Number(draftTaAmount)) ? Math.max(0, Number(draftTaAmount)) : Math.round(km * rates.taPerKm);
+      const daVal = hasStay ? rates.daWithStay : rates.daWithoutStay;
+      const lodgeVal = draftIntervals.reduce((s, iv) => s + (iv.halt ? Number(iv.lodging || rates.fixedLodgeCost) : 0), 0);
+      const sumEl = root.querySelector('#draftClaimSummary');
+      if (sumEl) sumEl.textContent = `TA ${inr(taVal)} + DA ${inr(daVal)} + Lodge ${inr(lodgeVal)}`;
+    });
+    root.querySelector('#taNoteInput')?.addEventListener('input', (e) => {
+      draftTaNote = String(e.target.value || '');
+    });
     root.querySelector('#tourForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const rates = getRates();
       const km = draftIntervals.reduce((s, iv) => s + Number(iv.km || 0), 0);
+      const autoTa = Math.round(km * rates.taPerKm);
+      const rawTa = String(fd.get('taAmount') ?? '').trim();
+      const taAmount = rawTa !== '' && Number.isFinite(Number(rawTa)) ? Math.max(0, Number(rawTa)) : autoTa;
+      const taNote = String(fd.get('taNote') || '').trim();
       const hasStay = draftIntervals.some((iv) => iv.halt);
       const fixedLodgeTotal = draftIntervals.reduce((s, iv) => {
         if (!iv.halt) return s;
@@ -1738,10 +1791,12 @@
         stops: stops.length ? stops : ['Field Route'],
         intervals: JSON.parse(JSON.stringify(draftIntervals)),
         dealersVisited,
-        km, taRate: rates.taPerKm, da: daVal,
+        km, taRate: rates.taPerKm, taAmount, taNote, da: daVal,
         stay: hasStay, lodging: fixedLodgeTotal, status: 'Pending Approval'
       });
-      saveState(); renderAll(); toast(`Saved Day ${draftTourDay} tour (${dealersVisited.length} dealer${dealersVisited.length === 1 ? '' : 's'} visited)!`);
+      draftTaAmount = '';
+      draftTaNote = '';
+      saveState(); renderAll(); toast(`Saved Day ${draftTourDay} tour (TA ${inr(taAmount)}, ${dealersVisited.length} dealer${dealersVisited.length === 1 ? '' : 's'} visited)!`);
     });
     root.querySelectorAll('[data-ok-tour]').forEach((b) => b.onclick = () => { state.tours[Number(b.dataset.okTour)].status = 'Approved'; saveState(); renderAll(); toast('Tour approved!'); });
 
