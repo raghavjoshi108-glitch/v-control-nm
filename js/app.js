@@ -9,6 +9,8 @@
   let countdown = 120;
   let revealedPins = {};
   let lastParsedTally = null;
+  let lastJsonSyncReport = null;
+  let jsonSyncProgress = null;
   let isSpeaking = false;
   let voiceStatus = 'Ready (Aoede Female Voice)';
   let draftStops = ['Kalaburagi HO (585101)'];
@@ -1187,10 +1189,94 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.3.1</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.4.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;border-left:3px solid var(--accent);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:700;">JSON Upsert &amp; Sync Pipeline</h3>
+            <small style="color:var(--text-secondary);">No duplicates (matches ID → GSTIN → Dealer Name) · Explicit field mapping · Batched processing · Row-level error isolation · Reconciliation report.</small>
+          </div>
+          <span class="badge b-info">Direct Sync</span>
+        </div>
+
+        <div class="grid-3" style="align-items:end;">
+          <div class="field">
+            <label class="field-label" for="jsonSyncBatchSize">Batch Size</label>
+            <select id="jsonSyncBatchSize">
+              <option value="100">100 records / batch</option>
+              <option value="150" selected>150 records / batch</option>
+              <option value="250">250 records / batch</option>
+            </select>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;min-height:44px;cursor:pointer;">
+            <input type="checkbox" id="jsonSyncStrictChk" /> Require GSTIN + Phone + Address
+          </label>
+          <label class="btn" style="cursor:pointer;justify-content:center;">
+            <input type="file" id="jsonSyncFileInput" accept=".json,application/json" style="display:none;" />
+            Upload .json File
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="jsonSyncPasteArea">Or Paste JSON Array</label>
+          <textarea id="jsonSyncPasteArea" rows="3" style="width:100%;" placeholder='[{"dealer_name":"Shree Balaji Electricals","mobile_no":"9845012345","gst_no":"29ABCDE1234F1Z5","outstanding_balance":35000,"due_date":"29/12/2026"}]'></textarea>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button class="btn btn-primary btn-sm" id="jsonSyncRunBtn" type="button">Run JSON Upsert Sync</button>
+          ${lastJsonSyncReport ? `<button class="btn btn-ghost btn-sm" id="jsonSyncClearReportBtn" type="button">Clear Report</button>` : ''}
+          ${jsonSyncProgress ? `<span style="font-size:12px;color:var(--accent-text);font-weight:600;">Processing batch ${jsonSyncProgress.batchIndex}/${jsonSyncProgress.totalBatches} (${jsonSyncProgress.done}/${jsonSyncProgress.total})...</span>` : ''}
+        </div>
+
+        <details class="disclosure">
+          <summary><span>Explicit Schema / Field Mapping Table</span><span style="font-size:11px;color:var(--text-secondary);">${Object.keys(window.JsonSyncPipeline?.FIELD_MAPPING || {}).length} columns</span></summary>
+          <div class="disclosure-body">
+            <div class="table-wrap"><table>
+              <thead><tr><th>App Column</th><th>Accepted Incoming JSON Keys</th></tr></thead>
+              <tbody>
+                ${Object.entries(window.JsonSyncPipeline?.FIELD_MAPPING || {}).map(([col, aliases]) => `<tr><td><strong>${esc(col)}</strong></td><td style="font-size:12px;color:var(--text-secondary);">${aliases.map(esc).join(', ')}</td></tr>`).join('')}
+              </tbody>
+            </table></div>
+          </div>
+        </details>
+
+        ${lastJsonSyncReport ? `
+          <div style="padding:14px;border-radius:12px;background:var(--bg-elevated);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong style="font-size:14px;">Reconciliation Check Report</strong>
+              <small style="color:var(--text-secondary);">${lastJsonSyncReport.totalBatches} batch(es) · ${lastJsonSyncReport.batchSize}/batch · ${lastJsonSyncReport.durationMs} ms</small>
+            </div>
+            <div class="grid-4">
+              <div><div class="kpi-label">Received</div><div class="kpi-num" style="font-size:20px;">${lastJsonSyncReport.totalReceived}</div></div>
+              <div><div class="kpi-label">Inserted</div><div class="kpi-num" style="font-size:20px;color:var(--ok-text);">${lastJsonSyncReport.inserted}</div></div>
+              <div><div class="kpi-label">Updated</div><div class="kpi-num" style="font-size:20px;color:var(--accent-text);">${lastJsonSyncReport.updated}</div></div>
+              <div><div class="kpi-label">Failed</div><div class="kpi-num" style="font-size:20px;color:${lastJsonSyncReport.failed > 0 ? 'var(--danger-text)' : 'var(--text-primary)'};">${lastJsonSyncReport.failed}</div></div>
+            </div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;padding-top:8px;border-top:1px solid var(--border-subtle);">
+              <span>Source File Outstanding: <strong>${inr(lastJsonSyncReport.sourceTotalOutstanding)}</strong></span>
+              <span>App Total Outstanding: <strong>${inr(lastJsonSyncReport.syncedTotalOutstanding)}</strong></span>
+              <span>Unchanged: <strong>${lastJsonSyncReport.unchanged}</strong></span>
+            </div>
+            ${lastJsonSyncReport.unmappedKeys?.length ? `<div style="font-size:12px;color:var(--warn-text);">Unmapped JSON keys detected (not silently dropped): <strong>${lastJsonSyncReport.unmappedKeys.map(esc).join(', ')}</strong></div>` : ''}
+            ${lastJsonSyncReport.errors?.length ? `
+              <div style="display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                  <strong style="font-size:13px;color:var(--danger-text);">Row-Level Error Log (${lastJsonSyncReport.errors.length})</strong>
+                  <button class="btn btn-sm" id="jsonSyncDownloadErrBtn" type="button">Download Error CSV</button>
+                </div>
+                <div class="table-wrap"><table>
+                  <thead><tr><th>Row #</th><th>Identifier</th><th>Field</th><th>Reason</th></tr></thead>
+                  <tbody>
+                    ${lastJsonSyncReport.errors.slice(0, 50).map((er) => `<tr><td>${er.rowIndex}</td><td><strong>${esc(er.rowId)}</strong></td><td>${esc(er.field)}</td><td style="color:var(--danger-text);">${esc(er.reason)}</td></tr>`).join('')}
+                  </tbody>
+                </table></div>
+              </div>` : `<div style="font-size:12px;color:var(--ok-text);font-weight:600;">Zero row errors — all records synced cleanly.</div>`}
+          </div>` : ''}
+      </div>
     </div>`;
   }
 
@@ -2070,6 +2156,65 @@
       autofillLedgersFromKnown(parsed);
       lastParsedTally = parsed;
       renderAll();
+    });
+    async function runJsonUpsert(rawText, sourceLabel) {
+      if (!window.JsonSyncPipeline) return toast('JSON Sync Pipeline module not loaded.');
+      if (!rawText || !rawText.trim()) return toast('Upload a .json file or paste JSON records first.');
+      const batchSize = Number(root.querySelector('#jsonSyncBatchSize')?.value || 150);
+      const requireStrictContact = !!root.querySelector('#jsonSyncStrictChk')?.checked;
+      // Isolate Demo Mode: clear sample dealers before syncing real data
+      const baseDealers = state.isDemoMode ? [] : state.dealers;
+      try {
+        jsonSyncProgress = { done: 0, total: 0, batchIndex: 1, totalBatches: 1 };
+        const { dealers, report } = await window.JsonSyncPipeline.syncJsonBatch(rawText, baseDealers, {
+          batchSize,
+          requireStrictContact,
+          defaultEmployee: state.employeesList?.[0] || '',
+          onProgress: (p) => { jsonSyncProgress = p; }
+        });
+        jsonSyncProgress = null;
+        if (state.isDemoMode && (report.inserted > 0 || report.updated > 0)) {
+          state.isDemoMode = false;
+        }
+        state.dealers = dealers;
+        lastJsonSyncReport = report;
+        saveState();
+        renderAll();
+        toast(`JSON Sync (${sourceLabel}): ${report.inserted} inserted, ${report.updated} updated, ${report.failed} failed.`);
+      } catch (err) {
+        jsonSyncProgress = null;
+        renderAll();
+        toast(`JSON Sync error: ${err.message}`);
+      }
+    }
+    root.querySelector('#jsonSyncFileInput')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const text = await f.text();
+      e.target.value = '';
+      await runJsonUpsert(text, f.name);
+    });
+    root.querySelector('#jsonSyncRunBtn')?.addEventListener('click', async () => {
+      const raw = root.querySelector('#jsonSyncPasteArea')?.value || '';
+      await runJsonUpsert(raw, 'pasted JSON');
+    });
+    root.querySelector('#jsonSyncClearReportBtn')?.addEventListener('click', () => {
+      lastJsonSyncReport = null;
+      renderAll();
+    });
+    root.querySelector('#jsonSyncDownloadErrBtn')?.addEventListener('click', () => {
+      if (!lastJsonSyncReport?.errors?.length || !window.JsonSyncPipeline?.errorsToCsv) return;
+      const csv = window.JsonSyncPipeline.errorsToCsv(lastJsonSyncReport.errors);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `json-sync-errors-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast('Downloaded row-level error log CSV.');
     });
     root.querySelectorAll('[data-fix-save]').forEach((btn) => btn.onclick = () => {
       const idx = Number(btn.dataset.fixSave);
