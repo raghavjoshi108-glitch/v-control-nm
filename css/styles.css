@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V-CONTROL (NM) v5.0.0 — Dual-Theme Executive Design System
+   V-CONTROL (NM) v6.0.0 — Dual-Theme Executive Design System
    Apple HIG · Strict 8px Grid · 60-30-10 Palette · Obsidian + Alabaster
    ========================================================================== */
 
@@ -18,24 +18,25 @@
   --text-secondary: #9CA3AF;
   --text-tertiary: #6B7280;
 
-  /* 10% Single Refined Accent — Champagne Gold (WCAG AA) */
+  /* 10% Single Refined Accent — Champagne Gold (Gold never means warning) */
   --accent-primary: #C9A227;
   --accent-hover: #DAB43A;
   --accent-press: #B08D1E;
+  --accent-text: #C9A227;
   --accent-soft: rgba(201, 162, 39, 0.14);
   --accent-border: rgba(201, 162, 39, 0.4);
   --accent-ink: #0B0D10;
 
-  /* Semantic Status (WCAG AA on Dark) */
-  --ok: #10B981;
-  --ok-text: #34D399;
-  --ok-soft: rgba(16, 185, 129, 0.15);
-  --warn: #F59E0B;
-  --warn-text: #FBBF24;
-  --warn-soft: rgba(245, 158, 11, 0.15);
+  /* Semantic Status (WCAG 2.2 AA on Dark — red, orange, green) */
+  --ok: #22C55E;
+  --ok-text: #4ADE80;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --warn: #F97316;
+  --warn-text: #FB923C;
+  --warn-soft: rgba(249, 115, 22, 0.14);
   --danger: #EF4444;
   --danger-text: #F87171;
-  --danger-soft: rgba(239, 68, 68, 0.15);
+  --danger-soft: rgba(239, 68, 68, 0.14);
 
   /* Ambient Depth & Skeleton */
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
@@ -45,7 +46,7 @@
   --shimmer-b: #242A36;
   --backdrop: rgba(0, 0, 0, 0.62);
 
-  /* Legacy Aliases (for inline JS bindings) */
+  /* Legacy Aliases */
   --bg: var(--bg-canvas);
   --surface: var(--bg-surface);
   --surface-elev: var(--bg-elevated);
@@ -63,7 +64,7 @@
   --bg-surface: #FFFFFF;
   --bg-elevated: #F3F4F6;
   --bg-hover: #EBEDF0;
-  --bg-glass: rgba(255, 255, 255, 0.84);
+  --bg-glass: rgba(255, 255, 255, 0.88);
   --bg-input: #FFFFFF;
   --border-subtle: #E5E7EB;
   --border-hover: #D1D5DB;
@@ -71,21 +72,22 @@
   --text-secondary: #6B7280;
   --text-tertiary: #9CA3AF;
 
-  /* 10% Single Refined Accent — Champagne Gold (WCAG AA on Light) */
-  --accent-primary: #A68216;
-  --accent-hover: #8E6E10;
-  --accent-press: #785C0D;
-  --accent-soft: rgba(166, 130, 22, 0.1);
-  --accent-border: rgba(166, 130, 22, 0.36);
-  --accent-ink: #FFFFFF;
+  /* Gold fill stays #C9A227 with dark text; gold text on light uses #806000 */
+  --accent-primary: #C9A227;
+  --accent-hover: #B8911E;
+  --accent-press: #9E7C14;
+  --accent-text: #806000;
+  --accent-soft: rgba(201, 162, 39, 0.14);
+  --accent-border: rgba(128, 96, 0, 0.34);
+  --accent-ink: #0B0D10;
 
-  /* Semantic Status (WCAG AA on Light) */
-  --ok: #059669;
-  --ok-text: #047857;
-  --ok-soft: rgba(5, 150, 105, 0.11);
-  --warn: #D97706;
-  --warn-text: #B45309;
-  --warn-soft: rgba(217, 119, 6, 0.11);
+  /* Semantic Status (WCAG 2.2 AA on Light — red, orange, green) */
+  --ok: #16A34A;
+  --ok-text: #15803D;
+  --ok-soft: rgba(22, 163, 74, 0.1);
+  --warn: #EA580C;
+  --warn-text: #C2410C;
+  --warn-soft: rgba(234, 88, 12, 0.1);
   --danger: #DC2626;
   --danger-text: #B91C1C;
   --danger-soft: rgba(220, 38, 38, 0.1);
@@ -100,28 +102,20 @@
 }
 
 :root {
-  /* Strict 8px Spacing Grid */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 16px;
-  --sp-4: 24px;
-  --sp-5: 32px;
-  --sp-6: 48px;
-
-  /* Radii & Motion */
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 18px;
-  --r-pill: 999px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 16px; --sp-4: 24px; --sp-5: 32px; --sp-6: 48px;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --tabbar-h: 64px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
 html, body {
-  margin: 0;
-  padding: 0;
+  margin: 0; padding: 0;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, "Noto Sans Kannada", sans-serif;
   background: var(--bg-canvas);
   color: var(--text-primary);
@@ -130,22 +124,20 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+  overflow-x: hidden;
   transition: background-color 200ms ease, color 200ms ease;
 }
 
-/* Smooth dual-theme transition on primary surfaces */
 .sidebar, .topbar, .card, .kpi-card, .btn, input, select, textarea,
 .bottom-tabs, .sheet-panel, .triage-row, .sync-pill, .wa-thread, .msg,
 .sheet-row-item, details.disclosure {
-  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease, transform 150ms var(--ease-spring);
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease, transform 200ms var(--ease-spring);
 }
 
-/* Crisp Tabular Numbers everywhere */
+/* Single sans font + tabular numerals (NO monospace anywhere) */
 .mono, .kpi-value, td, th, input[type="number"], .sync-pill {
   font-variant-numeric: tabular-nums;
-}
-.mono {
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  font-family: inherit;
 }
 
 /* ---------- Shell & Sidebar ---------- */
@@ -154,6 +146,15 @@ html, body {
   grid-template-columns: 248px minmax(0, 1fr);
   min-height: 100vh;
 }
+.app-shell.rail-collapsed {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.sidebar.collapsed { padding: var(--sp-3) var(--sp-2); align-items: center; }
+.sidebar.collapsed .brand-sub,
+.sidebar.collapsed .nav-group-label,
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed #brandLogo { display: none; }
+.sidebar.collapsed .nav-btn { justify-content: center; padding: 0; width: 48px; }
 
 .sidebar {
   background: var(--bg-surface);

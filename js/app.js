@@ -151,34 +151,60 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
   }
 
+  // SINGLE SOURCE OF TRUTH: Powers KPI card, Donut chart, Needs Attention, Briefing & filters identically
+  function getRiskBuckets() {
+    const out = { critical: 0, criticalCount: 0, high: 0, highCount: 0, watch: 0, healthy: 0, total: 0 };
+    (state.dealers || []).forEach((d) => {
+      const due = Number(d.due || 0);
+      const od = Number(d.overdueDays || 0);
+      out.total += due;
+      if (od > 30 && due > 0) { out.critical += due; out.criticalCount += 1; }
+      else if (od > 10 && due > 0) { out.high += due; out.highCount += 1; }
+      else if (od > 0 && due > 0) { out.watch += due; }
+      else { out.healthy += due; }
+    });
+    return out;
+  }
+
+  function inrShort(n) {
+    const v = Number(n || 0);
+    if (v >= 10000000) return '₹' + (v / 10000000).toFixed(2) + 'Cr';
+    if (v >= 100000) return '₹' + (v / 100000).toFixed(2) + 'L';
+    return '₹' + Math.round(v).toLocaleString('en-IN');
+  }
+
+  function asOfTime() {
+    return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  }
+
   function buildDonutSVG() {
-    const total = state.dealers.reduce((s, d) => s + Number(d.due || 0), 0) || 1;
+    const rb = getRiskBuckets();
+    const total = rb.total || 1;
     const tiers = [
-      { key: 'Critical', color: '#F43F5E' },
-      { key: 'High', color: '#E59400' },
-      { key: 'Watch', color: '#38BDF8' },
-      { key: 'Healthy', color: '#00B87C' }
+      { key: 'Critical (>30d)', val: rb.critical, color: 'var(--danger)' },
+      { key: 'High (11–30d)', val: rb.high, color: 'var(--warn)' },
+      { key: 'Watch (1–10d)', val: rb.watch, color: 'var(--text-secondary)' },
+      { key: 'Healthy (0d)', val: rb.healthy, color: 'var(--ok)' }
     ];
     const r = 50, C = 2 * Math.PI * r;
     let offset = 0;
     const segs = tiers.map((t) => {
-      const val = state.dealers.filter((d) => d.risk === t.key).reduce((s, d) => s + Number(d.due || 0), 0);
-      const len = (val / total) * C;
-      const circle = `<circle cx="65" cy="65" r="${r}" fill="none" stroke="${t.color}" stroke-width="14" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 65 65)"/>`;
+      const len = rb.total > 0 ? (t.val / total) * C : 0;
+      const circle = len > 0 ? `<circle cx="65" cy="65" r="${r}" fill="none" stroke="${t.color}" stroke-width="14" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 65 65)"/>` : '';
       offset += len;
-      return { ...t, val, pct: Math.round((val / total) * 100), circle };
+      return { ...t, pct: rb.total > 0 ? Math.round((t.val / total) * 100) : 0, circle };
     });
-    return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:18px;">
+    return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;">
       <svg width="130" height="130" viewBox="0 0 130 130" style="flex-shrink:0;">
-        <circle cx="65" cy="65" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="14"/>
+        <circle cx="65" cy="65" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="14"/>
         ${segs.map((s) => s.circle).join('')}
-        <text x="65" y="61" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Total Due</text>
-        <text x="65" y="78" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700" font-family="monospace">₹${(total / 100000).toFixed(1)}L</text>
+        <text x="65" y="61" text-anchor="middle" fill="var(--text-secondary)" font-size="11">Total Due</text>
+        <text x="65" y="79" text-anchor="middle" fill="var(--text-primary)" font-size="14" font-weight="700">${inrShort(rb.total)}</text>
       </svg>
-      <div style="flex:1;min-width:150px;display:flex;flex-direction:column;gap:7px;">
-        ${segs.map((s) => `<div style="display:flex;justify-content:space-between;font-size:12px;">
-          <span><span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:${s.color};margin-right:6px;"></span>${s.key}</span>
-          <span class="mono">${inr(s.val)} (${s.pct}%)</span>
+      <div style="flex:1;min-width:160px;display:flex;flex-direction:column;gap:8px;">
+        ${segs.map((s) => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;gap:8px;">
+          <span style="display:inline-flex;align-items:center;gap:8px;color:var(--text-secondary);"><span style="width:8px;height:8px;border-radius:99px;background:${s.val > 0 ? s.color : 'var(--border-hover)'};"></span>${s.key}</span>
+          <span style="font-weight:600;color:${s.val > 0 ? 'var(--text-primary)' : 'var(--text-secondary)'};">${inr(s.val)} (${s.pct}%)</span>
         </div>`).join('')}
       </div>
     </div>`;
@@ -186,13 +212,17 @@
 
   function buildSparklineSVG() {
     const pts = state.collections7d && state.collections7d.length ? state.collections7d : [0, 0, 0, 0, 0, 0, 0];
+    const sum = pts.reduce((a, b) => a + Number(b || 0), 0);
+    if (sum <= 0) {
+      return `<div style="padding:20px 0 8px;color:var(--text-secondary);font-size:13px;">No receipts recorded in the last 7 days yet.</div>`;
+    }
     const max = Math.max(...pts, 1) * 1.15, w = 240, h = 64;
     const coords = pts.map((v, i) => [Math.round((i / Math.max(pts.length - 1, 1)) * w), Math.round(h - (v / max) * (h - 10) - 5)]);
     const line = coords.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(' ');
     return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:64px;overflow:visible;">
-      <path d="${line} L${w},${h} L0,${h} Z" fill="rgba(242,169,0,0.18)"/>
-      <path d="${line}" fill="none" stroke="#F2A900" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-      ${coords.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="#F2A900"/>`).join('')}
+      <path d="${line} L${w},${h} L0,${h} Z" fill="var(--accent-soft)"/>
+      <path d="${line}" fill="none" stroke="var(--accent-primary)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      ${coords.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="var(--accent-primary)"/>`).join('')}
     </svg>`;
   }
 
@@ -208,16 +238,16 @@
       ${g.items.map((item) => {
         const locked = !canAccess(item.id);
         const badge = item.badgeFn && !locked ? item.badgeFn() : 0;
-        return `<button class="nav-btn ${activeView === item.id ? 'active' : ''} ${locked ? 'locked' : ''}" data-nav="${item.id}" type="button">
-          <span>${esc(item.label)}</span>
-          ${locked ? '<span style="font-size:10px">PIN</span>' : (badge > 0 ? `<span class="nav-badge">${badge}</span>` : '')}
+        return `<button class="nav-btn ${activeView === item.id ? 'active' : ''} ${locked ? 'locked' : ''}" data-nav="${item.id}" type="button" title="${esc(item.label)}">
+          <span class="nav-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(item.label)}</span>
+          ${locked ? '<span class="nav-label" style="font-size:10px;opacity:0.7;">Locked</span>' : (badge > 0 ? `<span class="nav-badge">${badge}</span>` : '')}
         </button>`;
       }).join('')}
     `).join('');
     nav.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-nav');
-        if (!canAccess(id)) return toast(`Restricted: ${currentRole().label} cannot access this module.`);
+        if (!canAccess(id)) return toast(`${currentRole().label} does not have access to this section.`);
         activeView = id; renderAll();
       });
     });
@@ -229,65 +259,87 @@
     sel.onchange = () => {
       activeRoleId = sel.value;
       if (!canAccess(activeView)) activeView = currentRole().access[0] || 'orders';
-      toast(`Switched role to ${currentRole().label}`);
+      toast(`Switched to ${currentRole().label}`);
       renderAll();
     };
   }
 
   function renderHeader() {
     const meta = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === activeView);
-    document.getElementById('pageTitle').textContent = meta ? meta.label : 'V-CONTROL (NM)';
-    document.getElementById('pageSubtitle').textContent = meta ? meta.sub : '';
+    const titleText = activeView === 'dashboard' ? 'Home' : (meta ? meta.label : 'V-CONTROL (NM)');
+    document.getElementById('pageTitle').textContent = titleText;
+    document.getElementById('pageSubtitle').textContent = `As of ${asOfTime()}`;
   }
 
   function renderDashboard() {
-    // STRICT ROLE PRIVACY: Employees see ONLY their own stats & own personal Voice Coach
+    const stamp = asOfTime();
+    // STRICT PRIVACY: Field sales employees see ONLY their own stats & coach
     if (activeRoleId === 'sales') {
       const myDealers = state.dealers.filter((d) => d.assignedEmployee === currentRole().name);
-      const myDue = myDealers.reduce((s, d) => s + d.due, 0);
+      const myDue = myDealers.reduce((s, d) => s + Number(d.due || 0), 0);
       const myTours = state.tours.filter((t) => t.employee === currentRole().name);
       return `
         <section class="grid-4">
-          <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">My Linked Dealers</div><div class="kpi-value mono">${myDealers.length}</div><div class="kpi-sub">Assigned by Owner</div></button>
-          <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">My Collection Target</div><div class="kpi-value mono" style="color:#F2A900;">${inr(myDue)}</div><div class="kpi-sub">Linked dealers only</div></button>
-          <button class="kpi-card" data-jump="tours" type="button"><div class="kpi-label">My Tours</div><div class="kpi-value mono">${myTours.length}</div><div class="kpi-sub">${state.claimCycle === '15d' ? '15-Day Cycle' : 'Monthly Cycle'}</div></button>
-          <button class="kpi-card" data-jump="voice" type="button"><div class="kpi-label">My Voice Coach</div><div class="kpi-value" style="color:#00B87C;">Personal</div><div class="kpi-sub">🔒 Private to you</div></button>
+          <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">My Dealers</div><div class="kpi-value">${myDealers.length}</div><div class="kpi-sub">Assigned to you</div></button>
+          <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">To Collect</div><div class="kpi-value" style="color:${myDue > 0 ? 'var(--accent-text)' : 'var(--text-primary)'};">${inrShort(myDue)}</div><div class="kpi-sub">As of ${stamp}</div></button>
+          <button class="kpi-card" data-jump="tours" type="button"><div class="kpi-label">My Tours</div><div class="kpi-value">${myTours.length}</div><div class="kpi-sub">${state.claimCycle === '15d' ? '15-day cycle' : 'Monthly cycle'}</div></button>
+          <button class="kpi-card" data-jump="voice" type="button"><div class="kpi-label">Voice Coach</div><div class="kpi-value" style="font-size:20px;">Ready</div><div class="kpi-sub">Private to you</div></button>
         </section>
-        <div class="card" style="border-color:rgba(0,184,124,0.45);">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h3 style="margin:0;font-size:15px;">My Field Voice Coach (${esc(currentRole().name)})</h3>
-            <span class="badge b-ok">🔒 PERSONAL ONLY</span>
+        <div class="card" style="border-color:var(--accent-border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h3 style="margin:0;font-size:16px;font-weight:600;">My Visit Plan (${esc(currentRole().name)})</h3>
+            <span class="badge b-ok">Private</span>
           </div>
-          <p style="font-size:13px;color:var(--text-muted);margin:0 0 12px;">Your daily route, linked dealer dues, and claim-cycle coaching in realistic female Kannada/English voice.</p>
+          <p style="font-size:13px;color:var(--text-secondary);margin:0 0 16px;">Open your personal coach, take a new dealer order, or log today's route.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" data-jump="voice" type="button">Open My Coach</button>
-            <button class="btn btn-sm" data-jump="orderform" type="button">+ Take Dealer Order</button>
-            <button class="btn btn-sm" data-jump="tours" type="button">+ Log Multi-Stop Tour</button>
+            <button class="btn btn-primary btn-sm" data-jump="orderform" type="button">New Order</button>
+            <button class="btn btn-sm" data-jump="tours" type="button">Log Tour</button>
+            <button class="btn btn-sm" data-jump="voice" type="button">Open Coach</button>
           </div>
         </div>`;
     }
 
-    const totalDue = state.dealers.reduce((s, d) => s + Number(d.due || 0), 0);
-    const critDue = state.dealers.filter((d) => d.overdueDays > 30).reduce((s, d) => s + d.due, 0);
+    const rb = getRiskBuckets();
     const openOrders = state.orders.filter((o) => o.stage !== 'Delivered').length;
-    const lowStock = state.products.filter((p) => p.stock <= p.reorderLevel).length;
+    const lowStock = state.products.filter((p) => Number(p.stock || 0) <= Number(p.reorderLevel || 0)).length;
+    const pendingTours = state.tours.filter((t) => t.status !== 'Approved').length;
+    const colPts = state.collections7d && state.collections7d.length ? state.collections7d : [0];
+    const colTotal = colPts.reduce((a, b) => a + Number(b || 0), 0);
+    const critCount = rb.criticalCount;
+    const attentionCount = (critCount > 0 ? 1 : 0) + (pendingTours > 0 ? 1 : 0) + (lowStock > 0 ? 1 : 0) + state.triageItems.length;
+
     return `
-      <section class="grid-4">
-        <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">Total Receivables (Tally)</div><div class="kpi-value mono">${inr(totalDue)}</div><div class="kpi-sub">${state.dealers.length} active ledgers</div></button>
-        <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">Critical Overdue (&gt;30d)</div><div class="kpi-value mono" style="color:var(--danger);">${inr(critDue)}</div><div class="kpi-sub">High-risk accounts</div></button>
-        <button class="kpi-card" data-jump="orders" type="button"><div class="kpi-label">Open 5-Stage Orders</div><div class="kpi-value mono">${openOrders}</div><div class="kpi-sub">Active dispatch pipeline</div></button>
-        <button class="kpi-card" data-jump="godown" type="button"><div class="kpi-label">Restock Alerts</div><div class="kpi-value mono" style="color:var(--warn);">${lowStock}</div><div class="kpi-sub">Out-of-stock guards active</div></button>
-      </section>
-      <section class="grid-2">
-        <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><h3 style="margin:0;font-size:15px;">Overdue Payment Risk Breakdown</h3><button class="btn btn-sm" data-jump="dealers" type="button">Inspect Ledgers</button></div>${buildDonutSVG()}</div>
-        <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;font-size:15px;">7-Day Collection Velocity</h3><span class="badge b-ok">+14.2%</span></div><div class="mono" style="font-size:22px;font-weight:800;margin-bottom:8px;">₹11.8L</div>${buildSparklineSVG()}</div>
-      </section>
-      <section class="grid-2">
-        <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;font-size:15px;">Daily Decision Triage Bar</h3><span class="badge b-danger">${state.triageItems.length} Action Items</span></div>
-          <div class="triage-bar">${state.triageItems.map((t, i) => `<div class="triage-row"><div style="flex:1;min-width:0;"><div style="font-weight:600;">${esc(t.title)}</div><div style="font-size:12px;color:var(--text-muted);">${esc(t.detail)}</div></div><button class="btn btn-primary btn-sm" data-triage-resolve="${i}" type="button">${esc(t.action)}</button></div>`).join('') || '<div style="color:var(--ok);font-weight:600;">All daily decisions cleared.</div>'}</div>
+      <!-- 1. Needs Attention (Top Risk spotted in 5 seconds) -->
+      <section class="card" style="${attentionCount > 0 && critCount > 0 ? 'border-color:rgba(239,68,68,0.38);' : ''}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+          <h3 style="margin:0;font-size:16px;font-weight:600;">Needs Attention</h3>
+          <span class="badge ${attentionCount > 0 ? (critCount > 0 ? 'b-danger' : 'b-warn') : 'b-ok'}">${attentionCount > 0 ? `${attentionCount} Open` : 'All clear'}</span>
         </div>
-        ${activeRoleId === 'owner' ? `<div class="card" style="border-color:rgba(242,169,0,0.45);"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;font-size:15px;">08:00 AM IST Smart Briefing (Aoede)</h3><span class="badge b-info">🔒 OWNER ONLY</span></div><p style="font-size:13px;color:var(--text-muted);margin:0 0 12px;">Realistic female voice smart briefing summarizing receivables, overdue risk, and pending approvals. Auto-clears at 11:59 PM IST.</p><button class="btn btn-primary btn-sm" data-jump="voice" type="button">Open Briefing Console</button></div>` : `<div class="card"><div style="font-weight:700;color:#F2A900;margin-bottom:6px;">🔒 Owner Briefing Hidden</div><div style="font-size:12px;color:var(--text-muted);">Smart Voice Briefing is strictly private to the Owner account.</div></div>`}
-      </section>`;
+        <div class="triage-bar">
+          ${critCount > 0 ? `<button class="triage-row" data-jump="dealers" type="button" style="cursor:pointer;width:100%;text-align:left;"><div style="flex:1;min-width:0;"><div style="font-weight:600;color:var(--text-primary);">${inrShort(rb.critical)} overdue over 30 days</div><div style="font-size:12px;color:var(--text-secondary);">${critCount} dealer(s) require follow-up</div></div><span class="badge b-danger">Critical</span></button>` : ''}
+          ${pendingTours > 0 ? `<button class="triage-row" data-jump="tours" type="button" style="cursor:pointer;width:100%;text-align:left;"><div style="flex:1;min-width:0;"><div style="font-weight:600;color:var(--text-primary);">${pendingTours} tour claim(s) awaiting approval</div><div style="font-size:12px;color:var(--text-secondary);">Review stops, TA/DA &amp; lodge bills</div></div><span class="badge b-warn">Pending</span></button>` : ''}
+          ${lowStock > 0 ? `<button class="triage-row" data-jump="godown" type="button" style="cursor:pointer;width:100%;text-align:left;"><div style="flex:1;min-width:0;"><div style="font-weight:600;color:var(--text-primary);">${lowStock} item(s) at or below reorder level</div><div style="font-size:12px;color:var(--text-secondary);">Check stock health &amp; audit variance</div></div><span class="badge b-warn">Low Stock</span></button>` : ''}
+          ${state.triageItems.map((t, i) => `<div class="triage-row"><div style="flex:1;min-width:0;"><div style="font-weight:600;">${esc(t.title)}</div><div style="font-size:12px;color:var(--text-secondary);">${esc(t.detail)}</div></div><button class="btn btn-primary btn-sm" data-triage-resolve="${i}" type="button">${esc(t.action)}</button></div>`).join('')}
+          ${attentionCount === 0 ? `<div style="font-size:13px;color:var(--text-secondary);">No overdue risks, pending approvals, or low-stock alerts right now.</div>` : ''}
+        </div>
+      </section>
+
+      <!-- 2. Summary KPIs (Exact same selector as Donut chart — ZERO contradictions; ZERO is neutral!) -->
+      <section class="grid-4">
+        <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">Total Receivables</div><div class="kpi-value">${inrShort(rb.total)}</div><div class="kpi-sub">${state.dealers.length} active dealers · ${stamp}</div></button>
+        <button class="kpi-card" data-jump="dealers" type="button"><div class="kpi-label">Critical Overdue (&gt;30d)</div><div class="kpi-value" style="color:${rb.critical > 0 ? 'var(--danger-text)' : 'var(--text-secondary)'};">${inrShort(rb.critical)}</div><div class="kpi-sub">${rb.criticalCount > 0 ? `${rb.criticalCount} dealers overdue` : 'None overdue >30d'}</div></button>
+        <button class="kpi-card" data-jump="orders" type="button"><div class="kpi-label">Open Orders</div><div class="kpi-value">${openOrders}</div><div class="kpi-sub">In 5-stage pipeline</div></button>
+        <button class="kpi-card" data-jump="godown" type="button"><div class="kpi-label">Low Stock Items</div><div class="kpi-value" style="color:${lowStock > 0 ? 'var(--warn-text)' : 'var(--text-secondary)'};">${lowStock}</div><div class="kpi-sub">${lowStock > 0 ? 'Review reorder list' : 'All stocked'}</div></button>
+      </section>
+
+      <!-- 3. Receivables Breakdown & Real 7-Day Collections -->
+      <section class="grid-2">
+        <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><h3 style="margin:0;font-size:16px;font-weight:600;">Overdue Breakdown</h3><button class="btn btn-sm" data-jump="dealers" type="button">View Dealers</button></div>${buildDonutSVG()}</div>
+        <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;font-size:16px;font-weight:600;">7-Day Collections</h3><span class="badge ${colTotal > 0 ? 'b-ok' : ''}" style="${colTotal <= 0 ? 'background:var(--bg-elevated);color:var(--text-secondary);' : ''}">${colTotal > 0 ? 'Recorded' : 'No data yet'}</span></div><div class="kpi-value" style="margin-bottom:8px;">${inrShort(colTotal)}</div>${buildSparklineSVG()}</div>
+      </section>
+
+      <!-- 4. Daily Briefing (Owner Only — text-first with quick play) -->
+      ${activeRoleId === 'owner' ? `<section class="card" style="border-color:var(--accent-border);"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;"><h3 style="margin:0;font-size:16px;font-weight:600;">Daily Briefing</h3><span class="badge b-info">Owner Only</span></div><p style="font-size:13px;color:var(--text-secondary);margin:0 0 16px;">${rb.total > 0 ? `${state.dealers.length} dealers owe ${inrShort(rb.total)} total. ${rb.criticalCount > 0 ? `${rb.criticalCount} dealers are overdue >30d (${inrShort(rb.critical)}).` : 'No dealers are overdue >30d.'} ${lowStock > 0 ? `${lowStock} stock item(s) need reorder.` : ''}` : 'Upload your Tally Prime files to generate a real business briefing.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" data-jump="voice" type="button">Open Briefing &amp; Play Audio</button><button class="btn btn-sm" data-jump="tally" type="button">Sync Tally Prime</button></div></section>` : ''}`;
   }
 
   function renderOrderForm() {
@@ -906,7 +958,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v5.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1992,6 +2044,29 @@
   document.getElementById('themeToggleBtn')?.addEventListener('click', toggleTheme);
   document.getElementById('sheetThemeBtn')?.addEventListener('click', toggleTheme);
   applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+
+  // Collapsible Left Rail (Tablet & Desktop, persisted)
+  const RAIL_KEY = 'v_control_nm_rail_collapsed';
+  function applyRail(collapsed) {
+    document.getElementById('appShell')?.classList?.toggle?.('rail-collapsed', collapsed);
+    document.getElementById('sidebar')?.classList?.toggle?.('collapsed', collapsed);
+    try { localStorage.setItem(RAIL_KEY, collapsed ? '1' : '0'); } catch (_) {}
+  }
+  document.getElementById('railCollapseBtn')?.addEventListener('click', () => {
+    const isCol = document.getElementById('sidebar')?.classList?.contains?.('collapsed');
+    applyRail(!isCol);
+  });
+  applyRail(localStorage.getItem(RAIL_KEY) === '1');
+
+  // Escape & Android back button close any open sheet
+  function closeAllSheets() {
+    ['controlsSheet', 'moreSheet', 'cloudAuthModal', 'voiceCmdModal'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+  }
+  window.addEventListener?.('keydown', (e) => { if (e.key === 'Escape') closeAllSheets(); });
+  window.addEventListener?.('popstate', closeAllSheets);
 
   refreshCloudBtn();
   renderAll();
