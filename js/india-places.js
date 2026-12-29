@@ -256,12 +256,157 @@ window.IndiaPlaces = (function () {
     return localHits;
   }
 
+  // Built-in lat/lng coordinates for instant offline road-KM estimation (Haversine × 1.24)
+  const COORDS = {
+    'kalaburagi': [17.3297, 76.8343], 'gulbarga': [17.3297, 76.8343], '585101': [17.3297, 76.8343],
+    '585102': [17.3350, 76.8320], '585103': [17.3210, 76.8350], '585104': [17.3450, 76.8200], '585105': [17.3180, 76.8550],
+    'sedam': [17.1797, 77.2856], '585222': [17.1797, 77.2856],
+    'aland': [17.5625, 76.5678], '585301': [17.5625, 76.5678],
+    'afzalpur': [17.2044, 76.3578], '585302': [17.2044, 76.3578],
+    'chincholi': [17.4660, 77.4196], '585305': [17.4660, 77.4196],
+    'chittapur': [17.1167, 77.0833], '585211': [17.1167, 77.0833],
+    'jewargi': [17.0156, 76.7746], 'jevargi': [17.0156, 76.7746], '585310': [17.0156, 76.7746],
+    'kalagi': [17.3489, 77.1520], '585312': [17.3489, 77.1520],
+    'shahabad': [17.1292, 76.9396], '585313': [17.1292, 76.9396],
+    'wadi': [17.0539, 76.9936], '585325': [17.0539, 76.9936],
+    'bidar': [17.9104, 77.5199], '585401': [17.9104, 77.5199],
+    'aurad': [18.2481, 77.4194], '585326': [18.2481, 77.4194],
+    'basavakalyan': [17.8744, 76.9491], '585327': [17.8744, 76.9491],
+    'bhalki': [18.0468, 77.2139], '585328': [18.0468, 77.2139],
+    'humnabad': [17.7706, 77.1319], '585330': [17.7706, 77.1319],
+    'yadgir': [16.7702, 77.1376], '585201': [16.7702, 77.1376],
+    'shahapur': [16.6956, 76.8427], '585223': [16.6956, 76.8427],
+    'shorapur': [16.5208, 76.7575], '585224': [16.5208, 76.7575],
+    'gurmitkal': [16.8672, 77.3822], '585214': [16.8672, 77.3822],
+    'raichur': [16.2120, 77.3439], '584101': [16.2120, 77.3439],
+    'devadurga': [16.4167, 76.9333], '584115': [16.4167, 76.9333],
+    'lingasugur': [16.1567, 76.5236], '584122': [16.1567, 76.5236],
+    'manvi': [15.9936, 77.0499], '584123': [15.9936, 77.0499],
+    'sindhanur': [15.7753, 76.7556], '584128': [15.7753, 76.7556],
+    'vijayapura': [16.8302, 75.7100], 'bijapur': [16.8302, 75.7100], '586101': [16.8302, 75.7100],
+    'basavana bagewadi': [16.5714, 75.9708], '586113': [16.5714, 75.9708],
+    'indi': [17.1774, 75.9636], '586209': [17.1774, 75.9636],
+    'muddebihal': [16.3372, 76.1322], '586212': [16.3372, 76.1322],
+    'sindagi': [16.9178, 76.2356], '586128': [16.9178, 76.2356],
+    'bagalkot': [16.1691, 75.6615], '587101': [16.1691, 75.6615],
+    'koppal': [15.3547, 76.1548], '583231': [15.3547, 76.1548],
+    'gangavathi': [15.4319, 76.5280], '583227': [15.4319, 76.5280],
+    'ballari': [15.1394, 76.9214], 'bellary': [15.1394, 76.9214], '583101': [15.1394, 76.9214],
+    'hosapete': [15.2689, 76.3909], '583201': [15.2689, 76.3909],
+    'bengaluru': [12.9716, 77.5946], 'bangalore': [12.9716, 77.5946], '560058': [13.0285, 77.5197], '560002': [12.9634, 77.5855],
+    'mysuru': [12.2958, 76.6394], 'mysore': [12.2958, 76.6394], '570001': [12.3051, 76.6551],
+    'mandya': [12.5218, 76.8951], '571401': [12.5218, 76.8951],
+    'maddur': [12.5841, 77.0445], '571428': [12.5841, 77.0445],
+    'hassan': [13.0033, 76.1004], '573201': [13.0033, 76.1004],
+    'chikkamagaluru': [13.3161, 75.7720], '577101': [13.3161, 75.7720],
+    'shivamogga': [13.9299, 75.5681], '577201': [13.9299, 75.5681],
+    'bhadravati': [13.8485, 75.7050], '577301': [13.8485, 75.7050],
+    'davanagere': [14.4644, 75.9218], '577001': [14.4644, 75.9218],
+    'tumakuru': [13.3379, 77.1173], '572101': [13.3379, 77.1173],
+    'hubballi': [15.3647, 75.1240], 'hubli': [15.3647, 75.1240], '580020': [15.3647, 75.1240],
+    'dharwad': [15.4589, 75.0078],
+    'belagavi': [15.8497, 74.4977], 'belgaum': [15.8497, 74.4977], '590001': [15.8497, 74.4977],
+    'mangaluru': [12.9141, 74.8560], '575001': [12.9141, 74.8560],
+    'solapur': [17.6599, 75.9064], '413001': [17.6599, 75.9064],
+    'latur': [18.4088, 76.5604], '413512': [18.4088, 76.5604],
+    'pune': [18.5204, 73.8567], '411002': [18.5204, 73.8567],
+    'mumbai': [19.0760, 72.8777], '400002': [18.9475, 72.8282],
+    'hyderabad': [17.3850, 78.4867], 'secunderabad': [17.4399, 78.4983], '500003': [17.4399, 78.4983],
+    'mahabubnagar': [16.7488, 78.0035], '509001': [16.7488, 78.0035],
+    'kurnool': [15.8281, 78.0373], '518001': [15.8281, 78.0373],
+    'anantapur': [14.6819, 77.6006], '515001': [14.6819, 77.6006],
+    'chennai': [13.0827, 80.2707], '600001': [13.0878, 80.2785],
+    'coimbatore': [11.0168, 76.9558], '641001': [11.0168, 76.9558],
+    'kochi': [9.9312, 76.2673], 'ernakulam': [9.9816, 76.2999], '682001': [9.9816, 76.2999],
+    'ahmedabad': [23.0225, 72.5714], '380001': [23.0225, 72.5714],
+    'jaipur': [26.9124, 75.7873], '302001': [26.9124, 75.7873],
+    'delhi': [28.6139, 77.2090], '110006': [28.6562, 77.2300],
+    'lucknow': [26.8467, 80.9462], '226001': [26.8467, 80.9462],
+    'kolkata': [22.5726, 88.3639], '700001': [22.5726, 88.3639],
+    'indore': [22.7196, 75.8577], '452001': [22.7196, 75.8577],
+    'ludhiana': [30.9010, 75.8573], '141001': [30.9010, 75.8573],
+    'bhubaneswar': [20.2961, 85.8245], '751001': [20.2961, 85.8245],
+    'patna': [25.5941, 85.1376], '800001': [25.5941, 85.1376]
+  };
+
+  function findCoord(str) {
+    const raw = String(str || '').trim().toLowerCase();
+    if (!raw) return null;
+    const pin = raw.match(/\b(\d{6})\b/);
+    if (pin && COORDS[pin[1]]) return COORDS[pin[1]];
+    for (const k of Object.keys(COORDS)) {
+      if (k.length >= 4 && !/^\d+$/.test(k) && raw.includes(k)) return COORDS[k];
+    }
+    return null;
+  }
+
+  function haversineRoadKm(a, b) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(b[0] - a[0]);
+    const dLon = toRad(b[1] - a[1]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
+    const airKm = 2 * R * Math.asin(Math.sqrt(h));
+    if (airKm < 1) return 2;
+    return Math.round(airKm * 1.24);
+  }
+
+  function queryGoogleDistance(fromStr, toStr) {
+    return new Promise((resolve) => {
+      loadGoogleMaps().then(() => {
+        if (!window.google?.maps?.DistanceMatrixService) return resolve(null);
+        try {
+          const svc = new window.google.maps.DistanceMatrixService();
+          svc.getDistanceMatrix(
+            {
+              origins: [fromStr.includes('India') ? fromStr : `${fromStr}, India`],
+              destinations: [toStr.includes('India') ? toStr : `${toStr}, India`],
+              travelMode: 'DRIVING',
+              unitSystem: window.google.maps.UnitSystem?.METRIC ?? 0
+            },
+            (res, status) => {
+              const el = res?.rows?.[0]?.elements?.[0];
+              if (status === 'OK' && el?.status === 'OK' && el.distance?.value != null) {
+                resolve({ km: Math.max(1, Math.round(el.distance.value / 1000)), source: 'Google Maps' });
+              } else {
+                resolve(null);
+              }
+            }
+          );
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  /**
+   * Automatically calculates road kilometers between From and To:
+   * 1. Google Maps DistanceMatrixService (when Google Maps API key is saved)
+   * 2. Instant offline road-KM estimate using pre-loaded coordinates (Haversine × 1.24)
+   */
+  async function estimateRoadKm(fromStr, toStr) {
+    const f = String(fromStr || '').trim();
+    const t = String(toStr || '').trim();
+    if (!f || !t || f.toLowerCase() === t.toLowerCase()) return null;
+    if (getGoogleKey()) {
+      const gDist = await queryGoogleDistance(f, t);
+      if (gDist) return gDist;
+    }
+    const c1 = findCoord(f);
+    const c2 = findCoord(t);
+    if (c1 && c2) {
+      return { km: haversineRoadKm(c1, c2), source: 'Est. Road KM' };
+    }
+    return null;
+  }
+
   function formatLabel(p) {
     return `${p.village} (${p.taluk}, ${p.district}, ${p.state} - ${p.pin})`;
   }
 
   return {
     LOCAL_DB, searchLocal, lookupOnline, formatLabel,
-    getGoogleKey, setGoogleKey, loadGoogleMaps, suggestPlaces
+    getGoogleKey, setGoogleKey, loadGoogleMaps, suggestPlaces, estimateRoadKm
   };
 })();

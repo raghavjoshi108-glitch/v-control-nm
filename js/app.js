@@ -515,8 +515,51 @@
                     <div class="place-ac-list" data-ac-list="${idx}-to"></div>
                   </div>
                 </div>
-                <div class="field"><label class="field-label">Distance (km)</label><input data-iv-field="km" data-iv-idx="${idx}" type="number" min="0" value="${iv.km}" placeholder="0" /></div>
-                <div class="field"><label class="field-label">Dealers Met</label><input data-iv-field="dealers" data-iv-idx="${idx}" value="${esc(iv.dealers)}" placeholder="Dealer names" /></div>
+                <div class="field">
+                  <label class="field-label" style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                    <span>Distance (km)</span>
+                    ${iv.kmSource ? `<span data-km-src="${idx}" style="font-size:10px;color:var(--accent-text);text-transform:none;letter-spacing:0;">${esc(iv.kmSource)}</span>` : `<span data-km-src="${idx}" style="font-size:10px;color:var(--text-secondary);text-transform:none;letter-spacing:0;">Auto</span>`}
+                  </label>
+                  <input data-iv-field="km" data-iv-idx="${idx}" data-km-input="${idx}" type="number" min="0" value="${iv.km}" placeholder="Auto" />
+                </div>
+                <div class="field">
+                  <label class="field-label">Dealers Met</label>
+                  ${(() => {
+                    const selected = String(iv.dealers || '').split(',').map((s) => s.trim()).filter(Boolean);
+                    const pool = activeRoleId === 'sales' ? state.dealers.filter((d) => d.assignedEmployee === currentRole().name) : state.dealers;
+                    return `<div class="dealer-pick-wrap" data-dp-wrap="${idx}">
+                      <button type="button" class="dealer-pick-trigger" data-dp-toggle="${idx}">
+                        ${selected.length
+                          ? selected.map((nm) => `<span class="dealer-chip">${esc(nm)}<span class="dealer-chip-x" data-dp-remove="${idx}" data-dp-name="${esc(nm)}" aria-label="Remove">×</span></span>`).join('')
+                          : `<span style="color:var(--text-secondary);font-size:13px;">Select or add dealers...</span>`}
+                      </button>
+                      <div class="dealer-pick-pop" data-dp-pop="${idx}">
+                        <input type="text" data-dp-search="${idx}" placeholder="Search existing dealers..." style="min-height:36px;padding:6px 10px;font-size:12px;" />
+                        <div class="dealer-pick-list" data-dp-list="${idx}">
+                          ${pool.length ? pool.map((d) => {
+                            const checked = selected.some((s) => s.toLowerCase() === d.name.toLowerCase());
+                            return `<label class="dealer-pick-opt" data-dp-opt-name="${esc(d.name.toLowerCase())} ${esc((d.city || '').toLowerCase())}">
+                              <input type="checkbox" data-dp-chk="${idx}" value="${esc(d.name)}" ${checked ? 'checked' : ''} />
+                              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.name)}${d.city ? ` <small style="color:var(--text-secondary);">· ${esc(d.city)}</small>` : ''}</span>
+                            </label>`;
+                          }).join('') : `<div style="font-size:12px;color:var(--text-secondary);padding:6px;">No existing dealers yet. Add a new dealer below.</div>`}
+                        </div>
+                        <button type="button" class="btn btn-sm" data-dp-new-toggle="${idx}" style="width:100%;">+ Add New Dealer</button>
+                        <div class="dealer-new-box" data-dp-new-box="${idx}">
+                          <input type="text" data-dp-new-name="${idx}" placeholder="New Dealer Name *" style="min-height:36px;font-size:12px;" />
+                          <input type="text" data-dp-new-phone="${idx}" placeholder="Phone (10+ digits)" style="min-height:36px;font-size:12px;" />
+                          <input type="text" data-dp-new-city="${idx}" placeholder="City / Address" style="min-height:36px;font-size:12px;" />
+                          <input type="text" data-dp-new-gstin="${idx}" placeholder="GSTIN (optional)" style="min-height:36px;font-size:12px;" />
+                          <div style="display:flex;gap:6px;">
+                            <button type="button" class="btn btn-primary btn-sm" data-dp-new-save="${idx}" style="flex:1;">Save &amp; Tick</button>
+                            <button type="button" class="btn btn-sm" data-dp-close="${idx}">Done</button>
+                          </div>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" data-dp-close="${idx}" style="width:100%;">Done</button>
+                      </div>
+                    </div>`;
+                  })()}
+                </div>
               </div>
               <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-subtle);">
                 <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;min-height:40px;cursor:pointer;">
@@ -978,7 +1021,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.1.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.2.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1261,6 +1304,7 @@
             if (draftIntervals[idx]) draftIntervals[idx][f] = chosen.value;
             list.style.display = 'none';
             toast(`${f === 'from' ? 'From' : 'To'}: ${chosen.label}`);
+            autoCalcKm(idx);
           };
         });
       };
@@ -1273,7 +1317,125 @@
       };
       inp.addEventListener('focus', trigger);
       inp.addEventListener('input', trigger);
-      inp.addEventListener('blur', () => { setTimeout(() => { list.style.display = 'none'; }, 180); });
+      inp.addEventListener('blur', () => {
+        setTimeout(() => { list.style.display = 'none'; }, 180);
+        const idx = Number(inp.dataset.ivIdx);
+        autoCalcKm(idx);
+      });
+    });
+
+    async function autoCalcKm(idx) {
+      const iv = draftIntervals[idx];
+      if (!iv || !window.IndiaPlaces?.estimateRoadKm) return;
+      if (!iv.from || !iv.to) return;
+      const res = await window.IndiaPlaces.estimateRoadKm(iv.from, iv.to);
+      if (!res || !Number.isFinite(res.km)) return;
+      iv.km = res.km;
+      iv.kmSource = res.source;
+      const kmInp = root.querySelector(`[data-km-input="${idx}"]`);
+      if (kmInp) kmInp.value = res.km;
+      const srcEl = root.querySelector(`[data-km-src="${idx}"]`);
+      if (srcEl) {
+        srcEl.textContent = res.source;
+        srcEl.style.color = 'var(--accent-text)';
+      }
+      toast(`Auto KM: ${res.km} km (${res.source})`);
+    }
+
+    // Dealer Multi-Select Checkbox Picker + Inline Add New Dealer
+    root.querySelectorAll('[data-dp-toggle]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        if (ev.target?.dataset?.dpRemove != null) return;
+        const idx = btn.dataset.dpToggle;
+        const pop = root.querySelector(`[data-dp-pop="${idx}"]`);
+        if (!pop) return;
+        const willOpen = pop.style.display !== 'flex';
+        root.querySelectorAll('.dealer-pick-pop').forEach((p) => { p.style.display = 'none'; });
+        pop.style.display = willOpen ? 'flex' : 'none';
+        if (willOpen) {
+          const s = root.querySelector(`[data-dp-search="${idx}"]`);
+          if (s) setTimeout(() => s.focus(), 40);
+        }
+      });
+    });
+    root.querySelectorAll('[data-dp-remove]').forEach((x) => {
+      x.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const idx = Number(x.dataset.dpRemove);
+        const nm = x.dataset.dpName;
+        const iv = draftIntervals[idx];
+        if (!iv) return;
+        iv.dealers = String(iv.dealers || '').split(',').map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== nm.toLowerCase()).join(', ');
+        renderAll();
+      });
+    });
+    root.querySelectorAll('[data-dp-close]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const pop = root.querySelector(`[data-dp-pop="${b.dataset.dpClose}"]`);
+        if (pop) pop.style.display = 'none';
+      });
+    });
+    root.querySelectorAll('[data-dp-search]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const idx = inp.dataset.dpSearch;
+        const q = inp.value.trim().toLowerCase();
+        root.querySelectorAll(`[data-dp-list="${idx}"] .dealer-pick-opt`).forEach((row) => {
+          row.style.display = (!q || (row.dataset.dpOptName || '').includes(q)) ? 'flex' : 'none';
+        });
+      });
+    });
+    root.querySelectorAll('[data-dp-chk]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const idx = Number(chk.dataset.dpChk);
+        const iv = draftIntervals[idx];
+        if (!iv) return;
+        const cur = String(iv.dealers || '').split(',').map((s) => s.trim()).filter(Boolean);
+        if (chk.checked) {
+          if (!cur.some((s) => s.toLowerCase() === chk.value.toLowerCase())) cur.push(chk.value);
+        } else {
+          const i = cur.findIndex((s) => s.toLowerCase() === chk.value.toLowerCase());
+          if (i >= 0) cur.splice(i, 1);
+        }
+        iv.dealers = cur.join(', ');
+        const trig = root.querySelector(`[data-dp-toggle="${idx}"]`);
+        if (trig) {
+          trig.innerHTML = cur.length
+            ? cur.map((nm) => `<span class="dealer-chip">${esc(nm)}</span>`).join('')
+            : `<span style="color:var(--text-secondary);font-size:13px;">Select or add dealers...</span>`;
+        }
+      });
+    });
+    root.querySelectorAll('[data-dp-new-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const box = root.querySelector(`[data-dp-new-box="${btn.dataset.dpNewToggle}"]`);
+        if (box) box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
+      });
+    });
+    root.querySelectorAll('[data-dp-new-save]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.dpNewSave);
+        const name = (root.querySelector(`[data-dp-new-name="${idx}"]`)?.value || '').trim();
+        const phone = (root.querySelector(`[data-dp-new-phone="${idx}"]`)?.value || '').trim();
+        const city = (root.querySelector(`[data-dp-new-city="${idx}"]`)?.value || '').trim();
+        const gstin = (root.querySelector(`[data-dp-new-gstin="${idx}"]`)?.value || '').trim().toUpperCase();
+        if (!name) return toast('Enter the new dealer name.');
+        const exists = state.dealers.find((d) => d.name.toLowerCase() === name.toLowerCase());
+        if (!exists) {
+          state.dealers.unshift({
+            id: 'D-' + (100 + state.dealers.length + 1),
+            name, phone, gstin: gstin || 'Pending', address: city, city: city || draftIntervals[idx]?.to || '',
+            pin: '', creditLimit: 300000, due: 0, dueDate: '', overdueDays: 0, risk: 'Healthy',
+            assignedEmployee: activeRoleId === 'sales' ? currentRole().name : (state.employeesList[0] || 'Rakesh Gowda'),
+            isNewDealer: true
+          });
+        }
+        const cur = String(draftIntervals[idx]?.dealers || '').split(',').map((s) => s.trim()).filter(Boolean);
+        if (!cur.some((s) => s.toLowerCase() === name.toLowerCase())) cur.push(name);
+        if (draftIntervals[idx]) draftIntervals[idx].dealers = cur.join(', ');
+        saveState();
+        renderAll();
+        toast(`Added & ticked "${name}"!`);
+      });
     });
 
     root.querySelector('#gmapsKeySaveBtn')?.addEventListener('click', () => {

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V-CONTROL (NM) v6.1.0 — Dual-Theme Executive Design System
+   V-CONTROL (NM) v6.2.0 — Dual-Theme Executive Design System
    Apple HIG · Strict 8px Grid · 60-30-10 Palette · Obsidian + Alabaster
    ========================================================================== */
 
@@ -872,6 +872,81 @@ tr:last-child td { border-bottom: none; }
 .place-ac-title { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .place-ac-sub { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .place-ac-src { font-size: 10px; font-weight: 600; color: var(--accent-text); background: var(--accent-soft); padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+
+/* ---------- Dealer Multi-Select Picker (Tours) ---------- */
+.dealer-pick-wrap { position: relative; width: 100%; }
+.dealer-pick-trigger {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.dealer-pick-trigger:hover { border-color: var(--border-hover); }
+.dealer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  max-width: 100%;
+}
+.dealer-chip-x { cursor: pointer; font-weight: 700; opacity: 0.75; padding-left: 2px; }
+.dealer-chip-x:hover { opacity: 1; }
+.dealer-pick-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 85;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-float);
+  padding: 8px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+}
+.dealer-pick-list {
+  max-height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dealer-pick-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-size: 13px;
+}
+.dealer-pick-opt:hover { background: var(--bg-elevated); }
+.dealer-pick-opt input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; }
+.dealer-new-box {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+}
 
 @media (max-width: 560px) {
   .grid-4 { grid-template-columns: 1fr; }
