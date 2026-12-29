@@ -401,12 +401,102 @@ window.IndiaPlaces = (function () {
     return null;
   }
 
+  // Pre-loaded fallback lodges for Kalyana-Karnataka & major hubs (used when offline / no Google Maps key)
+  const LODGE_DB = [
+    { name: 'Hotel Atharva Grand', city: 'Kalaburagi', phone: '+91 84722 25511' },
+    { name: 'Hotel Heritage Inn', city: 'Kalaburagi', phone: '+91 84722 61200' },
+    { name: 'Citrus Hotel Kalaburagi', city: 'Kalaburagi', phone: '+91 84722 78900' },
+    { name: 'Hotel Sapna International', city: 'Vijayapura', phone: '+91 83522 44011' },
+    { name: 'Hotel Pearl Vijayapura', city: 'Vijayapura', phone: '+91 83522 50300' },
+    { name: 'Hotel Sun Residency', city: 'Sindagi', phone: '+91 84882 31144' },
+    { name: 'Hotel Mayura Lodge', city: 'Jewargi', phone: '+91 84422 36220' },
+    { name: 'Hotel Ashoka Residency', city: 'Bidar', phone: '+91 84822 28800' },
+    { name: 'Hotel BlackBuck Lodge', city: 'Bidar', phone: '+91 84822 25100' },
+    { name: 'Hotel Sri Krishna Lodge', city: 'Yadgir', phone: '+91 84732 52108' },
+    { name: 'Hotel Nrupatunga Residency', city: 'Raichur', phone: '+91 85322 27111' },
+    { name: 'Hotel Naveen Lakeside', city: 'Hubballi', phone: '+91 83622 79000' },
+    { name: 'Hotel Balaji Sarovar Premiere', city: 'Solapur', phone: '+91 21723 02000' }
+  ];
+
+  function getGooglePlacePhone(placeId) {
+    return new Promise((resolve) => {
+      if (!placeId || !window.google?.maps?.places?.PlacesService) return resolve('');
+      try {
+        const div = document.createElement('div');
+        const ps = new window.google.maps.places.PlacesService(div);
+        ps.getDetails(
+          { placeId, fields: ['formatted_phone_number', 'international_phone_number'] },
+          (place, status) => {
+            if (status === 'OK' && place) {
+              resolve(place.international_phone_number || place.formatted_phone_number || '');
+            } else {
+              resolve('');
+            }
+          }
+        );
+      } catch (_) {
+        resolve('');
+      }
+    });
+  }
+
+  function queryGoogleLodges(query, nearCity) {
+    return new Promise((resolve) => {
+      loadGoogleMaps().then((svc) => {
+        if (!svc) return resolve([]);
+        try {
+          const input = nearCity && !query.toLowerCase().includes(nearCity.toLowerCase())
+            ? `${query} ${nearCity}`
+            : (query || `lodge hotel ${nearCity || 'Karnataka'}`);
+          svc.getPlacePredictions(
+            { input, types: ['lodging'], componentRestrictions: { country: 'in' } },
+            (predictions, status) => {
+              if (status === 'OK' && Array.isArray(predictions)) {
+                resolve(predictions.slice(0, 8).map((p) => ({
+                  name: p.structured_formatting?.main_text || p.description.split(',')[0],
+                  city: p.structured_formatting?.secondary_text || '',
+                  placeId: p.place_id,
+                  phone: '',
+                  source: 'Google Maps'
+                })));
+              } else {
+                resolve([]);
+              }
+            }
+          );
+        } catch (_) {
+          resolve([]);
+        }
+      });
+    });
+  }
+
+  async function suggestLodges(query, nearCity) {
+    const q = String(query || '').trim().toLowerCase();
+    const city = String(nearCity || '').trim().toLowerCase().replace(/\(\d{6}\)/g, '').trim();
+    if (getGoogleKey() && (q.length >= 2 || city.length >= 3)) {
+      const gHits = await queryGoogleLodges(query || '', city);
+      if (gHits.length) return gHits;
+    }
+    const hits = LODGE_DB.filter((l) => {
+      const matchQ = !q || l.name.toLowerCase().includes(q) || l.city.toLowerCase().includes(q);
+      const matchC = !city || l.city.toLowerCase().includes(city) || city.includes(l.city.toLowerCase());
+      return matchQ && (q ? true : matchC);
+    });
+    return (hits.length ? hits : LODGE_DB.slice(0, 6)).slice(0, 8).map((l) => ({
+      ...l,
+      placeId: '',
+      source: 'Pre-loaded'
+    }));
+  }
+
   function formatLabel(p) {
     return `${p.village} (${p.taluk}, ${p.district}, ${p.state} - ${p.pin})`;
   }
 
   return {
     LOCAL_DB, searchLocal, lookupOnline, formatLabel,
-    getGoogleKey, setGoogleKey, loadGoogleMaps, suggestPlaces, estimateRoadKm
+    getGoogleKey, setGoogleKey, loadGoogleMaps, suggestPlaces, estimateRoadKm,
+    suggestLodges, getGooglePlacePhone
   };
 })();

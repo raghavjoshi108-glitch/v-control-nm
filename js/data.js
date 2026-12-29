@@ -7,6 +7,11 @@ window.VCONTROL_SEED = {
   ownerWhatsApp: '',
   closedMonths: [],
   claimCycle: '15d',
+  tourStartDate: '2026-12-16',
+  allowanceRates: { taPerKm: 4.5, daWithoutStay: 350, daWithStay: 600, fixedLodgeCost: 1200 },
+  leaveRequests: [
+    { id: 'LV-101', employee: 'Rakesh Gowda', fromDate: '2027-01-03', toDate: '2027-01-04', type: 'Casual', reason: 'Family function at Bidar', status: 'Pending', appliedOn: '2026-12-28' }
+  ],
   voiceLang: 'kn-IN',
   syncIntervalSec: 120,
   collections7d: [95, 142, 118, 210, 175, 248, 192],
@@ -80,6 +85,9 @@ window.createEmptyVControlState = function (preserveRoles, preserveEmployees, pr
     ownerWhatsApp: preserveOwnerWa || '',
     closedMonths: Array.isArray(preserveClosed) ? preserveClosed : [],
     claimCycle: '15d',
+    tourStartDate: new Date().toISOString().slice(0, 10),
+    allowanceRates: { taPerKm: 4.5, daWithoutStay: 350, daWithStay: 600, fixedLodgeCost: 1200 },
+    leaveRequests: [],
     voiceLang: 'kn-IN',
     syncIntervalSec: 120,
     collections7d: [0, 0, 0, 0, 0, 0, 0],
