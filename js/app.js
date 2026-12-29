@@ -172,8 +172,8 @@
       <svg width="130" height="130" viewBox="0 0 130 130" style="flex-shrink:0;">
         <circle cx="65" cy="65" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="14"/>
         ${segs.map((s) => s.circle).join('')}
-        <text x="65" y="61" text-anchor="middle" fill="#98A4B3" font-size="10">Total Due</text>
-        <text x="65" y="78" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700" font-family="monospace">₹${(total / 100000).toFixed(1)}L</text>
+        <text x="65" y="61" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Total Due</text>
+        <text x="65" y="78" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700" font-family="monospace">₹${(total / 100000).toFixed(1)}L</text>
       </svg>
       <div style="flex:1;min-width:150px;display:flex;flex-direction:column;gap:7px;">
         ${segs.map((s) => `<div style="display:flex;justify-content:space-between;font-size:12px;">
@@ -797,12 +797,12 @@
               </tr>`).join('')}</tbody>
             </table></div>
           </div>`
-        : (indexed.length ? `<div style="margin-top:10px;padding:10px;border-radius:8px;border:1px solid rgba(244,63,94,0.4);color:#FDA4AF;font-size:12px;">No dealers are ready yet — every dealer in this file is missing required details (GSTIN, Phone, or Address). Fill them below or re-export Master.xml from Tally with contact &amp; GST details.</div>` : '');
+        : (indexed.length ? `<div style="margin-top:10px;padding:12px;border-radius:10px;border:1px solid rgba(239,68,68,0.35);background:var(--danger-soft);color:var(--danger-text);font-size:12px;">No dealers are ready yet — every dealer in this file is missing required details (GSTIN, Phone, or Address). Fill them below or re-export Master.xml from Tally with contact &amp; GST details.</div>` : '');
 
       const incompleteRows = incompleteList.length
-        ? `<div style="margin-top:10px;border:1px solid rgba(242,169,0,0.45);border-radius:8px;padding:10px;background:rgba(242,169,0,0.05);">
+        ? `<div style="margin-top:10px;border:1px solid var(--accent-border);border-radius:10px;padding:12px;background:var(--accent-soft);">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-              <strong style="color:#FDE68A;font-size:12px;">⚠ Incomplete / Blocked Dealers (${incompleteList.length}) — Fix manually, skip, or export CSV to update in Tally</strong>
+              <strong style="color:var(--text-primary);font-size:12px;">⚠ Incomplete / Blocked Dealers (${incompleteList.length}) — Fix manually, skip, or export CSV to update in Tally</strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button class="btn btn-sm" id="exportIncompleteCsvBtn" type="button">Export Incomplete CSV</button>
                 <button class="btn btn-sm" id="skipAllIncompleteBtn" type="button">Skip All Incomplete</button>
@@ -810,9 +810,9 @@
             </div>
             <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
               ${incompleteList.map(({ l, idx, v }) => `
-                <div style="border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:9px;background:rgba(10,13,18,0.6);">
+                <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px;background:var(--bg-surface);">
                   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-                    <div><strong>${esc(l.name)}</strong> <span class="mono" style="font-size:11px;color:#F2A900;">Due: ${inr(l.due)}</span> ${l.dueDate ? `<small class="mono" style="color:var(--text-muted);">· Due Date: ${esc(l.dueDate)}</small>` : ''} ${l.overdueDays > 0 ? `<span class="badge b-danger">${l.overdueDays}d overdue</span>` : ''}</div>
+                    <div><strong>${esc(l.name)}</strong> <span class="mono" style="font-size:11px;color:var(--accent-primary);">Due: ${inr(l.due)}</span> ${l.dueDate ? `<small class="mono" style="color:var(--text-secondary);">· Due Date: ${esc(l.dueDate)}</small>` : ''} ${l.overdueDays > 0 ? `<span class="badge b-danger">${l.overdueDays}d overdue</span>` : ''}</div>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;">${v.missing.map((m) => `<span class="badge b-danger" style="font-size:10px;">Missing: ${esc(m)}</span>`).join('')}</div>
                   </div>
                   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;align-items:center;">
@@ -830,7 +830,7 @@
         : '';
 
       const canCommit = readyList.length > 0 || (lastParsedTally.stockItems || []).length > 0;
-      parsedHtml = `<div class="card" style="margin-top:12px;border-color:${canCommit ? '#00B87C' : 'var(--warn)'};">
+      parsedHtml = `<div class="card" style="margin-top:12px;border-color:${canCommit ? 'var(--ok)' : 'var(--warn)'};">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <div>
             <strong>${esc(lastParsedTally.format)}</strong> · <span class="mono">${esc(lastParsedTally.fileName)}</span> ${lastParsedTally.fileSize ? `(${(lastParsedTally.fileSize / 1024).toFixed(1)} KB)` : ''}<br/>
@@ -843,8 +843,8 @@
         </div>
         ${readyRows}
         ${incompleteRows}
-        ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
-        ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,0.35);padding:8px;border-radius:8px;color:#cbd5e1;">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
+        ${lastParsedTally.warnings?.length ? `<div style="margin-top:8px;font-size:12px;color:var(--warn-text);">Warning: ${esc(lastParsedTally.warnings.join(' | '))}</div>` : ''}
+        ${lastParsedTally.rawCount === 0 && lastParsedTally.rawPreview ? `<pre class="mono" style="margin-top:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-elevated);border:1px solid var(--border-subtle);padding:10px;border-radius:10px;color:var(--text-secondary);">${esc(lastParsedTally.rawPreview)}</pre>` : ''}
       </div>`;
     }
 
@@ -906,7 +906,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v4.0.1</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v5.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1960,6 +1960,38 @@
       if (cs) cs.style.display = 'none';
     });
   });
+
+  // Dual-Theme Controller: Executive Obsidian (Dark) <-> Crisp Alabaster (Light)
+  const THEME_KEY = 'v_control_nm_theme';
+  function applyTheme(theme) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement?.setAttribute?.('data-theme', t);
+    try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+    const meta = document.getElementById('themeColorMeta');
+    if (meta?.setAttribute) meta.setAttribute('content', t === 'light' ? '#F7F8FA' : '#0B0D10');
+    const logo = document.getElementById('brandLogo');
+    if (logo?.setAttribute) {
+      logo.setAttribute('src', t === 'light'
+        ? './assets/V-CONTROL_Wordmark_NoTagline_Light_Transparent.svg'
+        : './assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg');
+    }
+    const topBtn = document.getElementById('themeToggleBtn');
+    if (topBtn) {
+      topBtn.textContent = t === 'light' ? '☾' : '☀';
+      topBtn.title = t === 'light' ? 'Switch to Dark Mode (Obsidian)' : 'Switch to Light Mode (Alabaster)';
+    }
+    const lbl = document.getElementById('sheetThemeLabel');
+    if (lbl) lbl.textContent = t === 'light' ? 'Light (Alabaster)' : 'Dark (Obsidian)';
+  }
+  function toggleTheme() {
+    const cur = (document.documentElement?.getAttribute?.('data-theme') || localStorage.getItem(THEME_KEY) || 'dark');
+    const next = cur === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    toast(next === 'light' ? 'Crisp Alabaster (Light Mode)' : 'Executive Obsidian (Dark Mode)');
+  }
+  document.getElementById('themeToggleBtn')?.addEventListener('click', toggleTheme);
+  document.getElementById('sheetThemeBtn')?.addEventListener('click', toggleTheme);
+  applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
 
   refreshCloudBtn();
   renderAll();

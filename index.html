@@ -1,21 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>V-CONTROL (NM) v4.0.1 — Connect to Control</title>
-  <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA with Tally Prime XML/JSON/Excel import, Month-End Closeout PDF, Voice Command dictation, A4/A5 PDF order sharing, physical stock verification, WhatsApp inbox, Aoede voice coach, and employee TA/DA/BA." />
-  <meta name="theme-color" content="#090C10" />
+  <title>V-CONTROL (NM) v5.0.0 — Connect to Control</title>
+  <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA — Executive Obsidian & Crisp Alabaster dual-theme design, Tally Prime XML/JSON/Excel sync, Month-End Closeout PDF, Voice Command dictation, and employee TA/DA/BA." />
+  <meta name="theme-color" content="#0B0D10" id="themeColorMeta" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/V-CONTROL_Favicon_32x32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./css/styles.css?v=4.0.1" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('v_control_nm_theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+        var m = document.getElementById('themeColorMeta');
+        if (m) m.setAttribute('content', t === 'light' ? '#F7F8FA' : '#0B0D10');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./css/styles.css?v=5.0.0" />
 </head>
 <body>
   <div class="app-shell">
     <!-- Desktop Sidebar -->
     <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
       <div class="brand">
-        <img src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:176px;height:auto;display:block;" />
+        <img id="brandLogo" src="./assets/V-CONTROL_Wordmark_NoTagline_Dark_Transparent.svg" alt="V-CONTROL" style="width:176px;height:auto;display:block;" />
         <span class="brand-sub">Connect to Control · NM</span>
       </div>
       <div id="navContainer"></div>
@@ -23,19 +33,20 @@
 
     <!-- Main Content -->
     <div class="main">
-      <!-- Minimal Apple HIG Topbar -->
+      <!-- Sticky Apple HIG Header -->
       <header class="topbar">
         <div class="topbar-title">
           <h2 id="pageTitle">Command Center</h2>
           <small id="pageSubtitle">Role-isolated KPIs, risk chart &amp; triage</small>
         </div>
         <div class="topbar-controls">
-          <button class="sync-pill" id="syncPill" type="button" title="Auto-sync every 2 minutes — tap to sync now" style="cursor:pointer;">
+          <button class="sync-pill" id="syncPill" type="button" title="Auto-sync every 2 minutes — tap to sync now">
             <span class="sync-dot"></span>
             <span id="syncLabel">Synced · 2m</span>
           </button>
+          <button class="btn btn-icon btn-ghost" id="themeToggleBtn" type="button" aria-label="Switch Light or Dark Theme" title="Toggle Light / Dark Mode">☀</button>
           <button class="btn btn-sm" id="voiceCmdOpenBtn" type="button" aria-label="Voice Command Dictation">🎤 Voice</button>
-          <button class="btn btn-sm" id="controlsSheetBtn" type="button" aria-label="Open Controls and Account">⋯</button>
+          <button class="btn btn-icon" id="controlsSheetBtn" type="button" aria-label="Open Controls and Account" title="Controls & Account">⋯</button>
         </div>
       </header>
 
@@ -74,18 +85,16 @@
   </nav>
 
   <!-- Subtle Desktop Corner Version Stamp -->
-  <div class="mono corner-version" style="position:fixed;bottom:12px;left:16px;font-size:11px;color:var(--text-muted);background:rgba(13,17,23,0.88);border:1px solid var(--border);padding:3px 10px;border-radius:999px;z-index:50;pointer-events:none;">
-    v4.0.1
-  </div>
+  <div class="mono corner-version">v5.0.0</div>
 
-  <!-- Quick Controls & Account Bottom Sheet (Progressive Disclosure) -->
+  <!-- Quick Controls & Account Sheet -->
   <div id="controlsSheet" class="sheet-backdrop center-desktop" role="dialog" aria-modal="true" aria-label="Controls and Account">
     <div class="sheet-panel">
       <div class="sheet-handle"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
         <div>
-          <h3 style="margin:0;font-size:17px;font-weight:700;">Controls &amp; Account</h3>
-          <small style="color:var(--text-muted);">Build <span id="appVersionBadge" class="mono">v4.0.1</span> · V-CONTROL (NM)</small>
+          <h3 style="margin:0;font-size:17px;font-weight:700;letter-spacing:-0.02em;">Controls &amp; Account</h3>
+          <small style="color:var(--text-secondary);">Build <span id="appVersionBadge" class="mono">v5.0.0</span> · V-CONTROL (NM)</small>
         </div>
         <button class="btn btn-ghost btn-icon" id="controlsSheetClose" type="button" aria-label="Close">✕</button>
       </div>
@@ -95,21 +104,22 @@
         <select id="roleSelect" aria-label="Active user role"></select>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px;">
+        <button class="sheet-row-item" id="sheetThemeBtn" type="button"><span>Appearance</span><span id="sheetThemeLabel" class="mono" style="color:var(--accent-primary);">Dark (Obsidian)</span></button>
         <button class="sheet-row-item" id="syncNowBtn" type="button"><span>Sync Now (Cloud &amp; Devices)</span><span class="mono" style="color:var(--ok);">●</span></button>
         <button class="sheet-row-item" id="cloudAuthBtn" type="button">Login</button>
         <button class="sheet-row-item" id="demoModeBtn" type="button">Demo</button>
-        <button class="sheet-row-item" id="topClearAllBtn" type="button" style="color:#FB7185;border-color:rgba(244,63,94,0.3);"><span>Clear All Data (Start Fresh)</span><span>🗑</span></button>
+        <button class="sheet-row-item" id="topClearAllBtn" type="button" style="color:var(--danger-text);border-color:rgba(239,68,68,0.28);"><span>Clear All Data (Start Fresh)</span><span>🗑</span></button>
       </div>
     </div>
   </div>
 
-  <!-- More Modules Bottom Sheet (Mobile-First Progressive Disclosure) -->
+  <!-- More Modules Sheet -->
   <div id="moreSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="More Modules">
     <div class="sheet-panel">
       <div class="sheet-handle"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-        <h3 style="margin:0;font-size:17px;font-weight:700;">All Modules</h3>
+        <h3 style="margin:0;font-size:17px;font-weight:700;letter-spacing:-0.02em;">All Modules</h3>
         <button class="btn btn-ghost btn-icon" id="moreSheetClose" type="button" aria-label="Close">✕</button>
       </div>
       <div id="moreSheetGrid" class="sheet-grid"></div>
@@ -120,9 +130,9 @@
   <div id="cloudAuthModal" class="sheet-backdrop center-desktop" role="dialog" aria-modal="true" aria-label="Login">
     <div class="sheet-panel" style="max-width:400px;">
       <div class="sheet-handle"></div>
-      <h3 style="margin:0 0 6px;font-size:18px;font-weight:700;">V-CONTROL (NM) Login</h3>
-      <p style="margin:0 0 16px;font-size:13px;color:var(--text-muted);">Sign in with your Owner-assigned <strong>User ID &amp; Password</strong> or your Supabase <strong>Cloud Email</strong>.</p>
-      <form id="cloudAuthForm" style="display:flex;flex-direction:column;gap:12px;">
+      <h3 style="margin:0 0 8px;font-size:18px;font-weight:700;letter-spacing:-0.02em;">V-CONTROL (NM) Login</h3>
+      <p style="margin:0 0 16px;font-size:13px;color:var(--text-secondary);">Sign in with your Owner-assigned <strong>User ID &amp; Password</strong> or your Supabase <strong>Cloud Email</strong>.</p>
+      <form id="cloudAuthForm" style="display:flex;flex-direction:column;gap:16px;">
         <div class="field">
           <label class="field-label" for="cloudEmail">User ID or Email</label>
           <input id="cloudEmail" type="text" required placeholder="Enter User ID or Email" autocomplete="username" />
@@ -144,24 +154,27 @@
     <div class="sheet-panel" style="max-width:520px;">
       <div class="sheet-handle"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <h3 style="margin:0;font-size:17px;font-weight:700;">Voice Command</h3>
+        <h3 style="margin:0;font-size:17px;font-weight:700;letter-spacing:-0.02em;">Voice Command</h3>
         <button class="btn btn-ghost btn-icon" id="voiceCmdCloseBtn" type="button" aria-label="Close">✕</button>
       </div>
-      <p style="margin:0 0 16px;font-size:13px;color:var(--text-muted);">Dictate or type a command. Data edits always show a preview before applying.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <p style="margin:0 0 16px;font-size:13px;color:var(--text-secondary);">Dictate or type a command. Data edits always show a preview before applying.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
         <button class="btn btn-primary" id="vcMicBtn" type="button">🎤 Start Dictating</button>
-        <select id="vcLangSelect">
+        <select id="vcLangSelect" aria-label="Voice language">
           <option value="en-IN">English (India)</option>
           <option value="kn-IN">Kannada (India)</option>
         </select>
         <button class="btn" id="vcUndoBtn" type="button" style="display:none;">↶ Undo</button>
       </div>
-      <div id="vcStatus" class="mono" style="font-size:11px;color:var(--ok);margin-bottom:8px;">Ready — tap Start Dictating or type below.</div>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input id="vcInput" placeholder='e.g. "Update stock of MCB to 40"' style="flex:1;" />
-        <button class="btn btn-primary" id="vcParseBtn" type="button">Preview</button>
+      <div id="vcStatus" class="mono" style="font-size:11px;color:var(--ok-text);margin-bottom:8px;">Ready — tap Start Dictating or type below.</div>
+      <div class="field" style="margin-bottom:12px;">
+        <label class="field-label" for="vcInput">Command</label>
+        <div style="display:flex;gap:8px;">
+          <input id="vcInput" placeholder='e.g. "Update stock of MCB to 40"' style="flex:1;" />
+          <button class="btn btn-primary" id="vcParseBtn" type="button">Preview</button>
+        </div>
       </div>
-      <div id="vcPreviewBox" style="display:none;border:1px solid var(--border-strong);border-radius:14px;padding:12px;background:var(--primary-soft);margin-bottom:12px;">
+      <div id="vcPreviewBox" style="display:none;border:1px solid var(--accent-border);border-radius:14px;padding:12px;background:var(--accent-soft);margin-bottom:12px;">
         <div id="vcPreviewText" style="font-size:13px;font-weight:600;margin-bottom:8px;"></div>
         <div style="display:flex;gap:8px;">
           <button class="btn btn-primary btn-sm" id="vcApplyBtn" type="button">✓ Apply</button>
@@ -184,22 +197,22 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="./js/tally-parser.js?v=4.0.1"></script>
-  <script src="./js/supabase-client.js?v=4.0.1"></script>
-  <script src="./js/india-places.js?v=4.0.1"></script>
-  <script src="./js/voice-coach.js?v=4.0.1"></script>
-  <script src="./js/voice-commands.js?v=4.0.1"></script>
-  <script src="./js/order-pdf.js?v=4.0.1"></script>
-  <script src="./js/month-close.js?v=4.0.1"></script>
-  <script src="./js/data.js?v=4.0.1"></script>
-  <script src="./js/app.js?v=4.0.1"></script>
+  <script src="./js/tally-parser.js?v=5.0.0"></script>
+  <script src="./js/supabase-client.js?v=5.0.0"></script>
+  <script src="./js/india-places.js?v=5.0.0"></script>
+  <script src="./js/voice-coach.js?v=5.0.0"></script>
+  <script src="./js/voice-commands.js?v=5.0.0"></script>
+  <script src="./js/order-pdf.js?v=5.0.0"></script>
+  <script src="./js/month-close.js?v=5.0.0"></script>
+  <script src="./js/data.js?v=5.0.0"></script>
+  <script src="./js/app.js?v=5.0.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!reloaded) { reloaded = true; window.location.reload(); }
       });
-      navigator.serviceWorker.register('./sw.js?v=4.0.1').then((reg) => reg.update()).catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=5.0.0').then((reg) => reg.update()).catch(() => {});
     }
   </script>
 </body>
