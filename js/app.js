@@ -6,7 +6,7 @@
   let activeView = 'dashboard';
   let activeRoleId = 'owner';
   let activeChatId = 'WA-1';
-  let countdown = state.syncIntervalSec || 30;
+  let countdown = 120;
   let revealedPins = {};
   let lastParsedTally = null;
   let isSpeaking = false;
@@ -906,7 +906,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v4.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v4.0.1</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1732,18 +1732,27 @@
     }
   });
 
-  document.getElementById('syncNowBtn').addEventListener('click', () => {
-    countdown = 30;
-    document.getElementById('syncLabel').textContent = 'Synced · 30s';
+  const SYNC_INTERVAL_SEC = 120;
+  function formatCountdown(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+  }
+  function triggerManualSync() {
+    countdown = SYNC_INTERVAL_SEC;
+    document.getElementById('syncLabel').textContent = 'Synced · 2m 00s';
     runCloudSync(true);
-  });
+  }
+  document.getElementById('syncNowBtn')?.addEventListener('click', triggerManualSync);
+  document.getElementById('syncPill')?.addEventListener('click', triggerManualSync);
   setInterval(() => {
     countdown -= 1;
     if (countdown <= 0) {
-      countdown = 30;
+      countdown = SYNC_INTERVAL_SEC;
       runCloudSync(false);
     }
-    document.getElementById('syncLabel').textContent = `Synced · ${countdown}s`;
+    const lbl = document.getElementById('syncLabel');
+    if (lbl) lbl.textContent = `Synced · ${formatCountdown(countdown)}`;
   }, 1000);
 
   // Topbar Demo Mode & One-Button Clear All Data

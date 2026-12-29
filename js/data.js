@@ -8,7 +8,7 @@ window.VCONTROL_SEED = {
   closedMonths: [],
   claimCycle: '15d',
   voiceLang: 'kn-IN',
-  syncIntervalSec: 30,
+  syncIntervalSec: 120,
   collections7d: [95, 142, 118, 210, 175, 248, 192],
   employeesList: ['Rakesh Gowda', 'Santosh Kulkarni', 'Pradeep Shetty'],
   roles: [
@@ -81,7 +81,7 @@ window.createEmptyVControlState = function (preserveRoles, preserveEmployees, pr
     closedMonths: Array.isArray(preserveClosed) ? preserveClosed : [],
     claimCycle: '15d',
     voiceLang: 'kn-IN',
-    syncIntervalSec: 30,
+    syncIntervalSec: 120,
     collections7d: [0, 0, 0, 0, 0, 0, 0],
     employeesList: Array.isArray(preserveEmployees) && preserveEmployees.length ? preserveEmployees : ['Rakesh Gowda'],
     roles: Array.isArray(preserveRoles) && preserveRoles.length
