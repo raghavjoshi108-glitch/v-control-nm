@@ -120,6 +120,9 @@
         if (!parsed.allowanceRates || typeof parsed.allowanceRates !== 'object') {
           parsed.allowanceRates = { taPerKm: 4.5, daWithoutStay: 350, daWithStay: 600, fixedLodgeCost: 1200 };
         }
+        if (!parsed.employeeProfiles || typeof parsed.employeeProfiles !== 'object') {
+          parsed.employeeProfiles = {};
+        }
         if (Array.isArray(parsed.products)) {
           parsed.products.forEach((p) => { p.category = normalizeCategory(p.category, p.name); });
         }
@@ -719,9 +722,9 @@
             <small style="font-size:11px;color:var(--text-secondary);">${isOwner ? 'Owner can edit' : 'Fixed by Employer · Locked'}</small>
           </div>
           <div class="field">
-            <label class="field-label">Lodging (Fixed)</label>
-            <input id="draftLodgeSummaryInput" type="number" value="${draftLodge}" disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);" title="Fixed by Employer — not editable" />
-            <small style="font-size:11px;color:var(--text-secondary);">${draftHasStay ? (isOwner ? 'Edit per stop above' : 'Fixed by Employer · Locked') : 'No night halt selected'}</small>
+            <label class="field-label">Lodging ${isOwner ? '(Editable · Owner)' : '(Fixed)'}</label>
+            <input id="draftLodgeSummaryInput" name="lodging" type="number" min="0" value="${draftLodge}" ${isOwner ? '' : 'disabled aria-readonly="true" style="opacity:0.78;cursor:not-allowed;background:var(--bg-elevated);"'} title="${isOwner ? 'Owner can edit lodging amount' : 'Fixed by Employer — not editable'}" />
+            <small style="font-size:11px;color:var(--text-secondary);">${isOwner ? 'Owner can edit anytime' : (draftHasStay ? 'Fixed by Employer · Locked' : 'No night halt selected')}</small>
           </div>
           <div class="field">
             <span class="field-label">Estimated Claim</span>
@@ -908,26 +911,60 @@
     const createEmpCard = isOwner ? `
       <div class="card" style="border-left:3px solid #00B87C;">
         <h3 style="margin:0 0 6px;font-size:15px;">+ Create Employee</h3>
-        <small style="color:var(--text-muted);display:block;margin-bottom:10px;">Add a new field employee. Optionally enter a <strong>User ID &amp; Password</strong> to create their login account at the same time.</small>
+        <small style="color:var(--text-muted);display:block;margin-bottom:10px;">Add a new field employee with profile details and optional <strong>Staff Login User ID &amp; Password</strong>.</small>
         <form id="createEmpForm" class="grid-4">
-          <input name="empName" required placeholder="Employee Name (e.g. Mahesh K)" />
-          <input name="empUserId" placeholder="User ID (optional, e.g. mahesh@nm)" />
-          <input name="empPass" placeholder="Password (optional, min 4)" />
-          <button class="btn btn-primary" type="submit">+ Add Employee</button>
+          <div class="field"><label class="field-label">Employee Name *</label><input name="empName" required placeholder="e.g. Mahesh K" /></div>
+          <div class="field"><label class="field-label">Phone Number</label><input name="empPhone" placeholder="10-digit mobile" /></div>
+          <div class="field"><label class="field-label">Age</label><input name="empAge" type="number" min="18" max="80" placeholder="e.g. 28" /></div>
+          <div class="field"><label class="field-label">Aadhaar Number</label><input name="empAadhaar" maxlength="14" placeholder="12-digit Aadhaar" /></div>
+          <div class="field"><label class="field-label">PAN Number</label><input name="empPan" maxlength="10" placeholder="e.g. ABCDE1234F" style="text-transform:uppercase;" /></div>
+          <div class="field"><label class="field-label">Staff Login User ID</label><input name="empUserId" placeholder="e.g. mahesh@nm" /></div>
+          <div class="field"><label class="field-label">Staff Login Password</label><input name="empPass" placeholder="Min 4 chars" /></div>
+          <div style="display:flex;align-items:flex-end;"><button class="btn btn-primary" type="submit" style="width:100%;">+ Add Employee</button></div>
         </form>
       </div>` : '';
+
+    const maskAadhaar = (val) => {
+      const d = String(val || '').replace(/\D/g, '');
+      if (d.length < 4) return val ? '••••' : '';
+      return 'XXXX-XXXX-' + d.slice(-4);
+    };
 
     return `<div style="display:flex;flex-direction:column;gap:14px;">
       ${createEmpCard}
       <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div>
           <h3 style="margin:0;font-size:15px;">${isSales ? 'My Assigned Dealers (' + esc(currentRole().name) + ')' : 'Employees &amp; Linked Dealers'}</h3>
-          <small style="color:var(--text-muted);">${isSales ? 'Privacy enforced: showing only dealers assigned under you.' : 'Assign existing dealers or add new dealers directly inside any employee window.'}</small>
+          <small style="color:var(--text-muted);">${isSales ? 'Privacy enforced: showing only dealers assigned under you.' : 'Manage employee details, staff login credentials, and linked dealers.'}</small>
         </div>
         <span class="badge b-info mono">${state.employeesList.length} Employees · ${state.dealers.length} Dealers</span>
       </div>
       ${groups.map((g, gi) => {
+        const empProf = (state.employeeProfiles && state.employeeProfiles[g.empName]) || {};
+        const empLogin = (state.roles || []).find((r) => r.roleKey === 'sales' && String(r.name || '').toLowerCase() === g.empName.toLowerCase());
         const otherDealers = isOwner && g.isRealEmp ? state.dealers.filter((d) => d.assignedEmployee !== g.empName) : [];
+        const profChips = [
+          empProf.phone ? `Phone: ${esc(empProf.phone)}` : '',
+          empProf.age ? `Age: ${esc(empProf.age)}` : '',
+          empProf.aadhaar ? `Aadhaar: ${esc(maskAadhaar(empProf.aadhaar))}` : '',
+          empProf.pan ? `PAN: ${esc(empProf.pan)}` : '',
+          empLogin ? `Login ID: ${esc(empLogin.userId)}` : ''
+        ].filter(Boolean);
+
+        const editEmpBar = isOwner && g.isRealEmp ? `
+          <form data-editemp-form="${gi}" data-emp-name="${esc(g.empName)}" style="display:none;margin-bottom:12px;padding:12px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-subtle);" class="grid-4">
+            <div class="field"><label class="field-label">Phone Number</label><input name="phone" value="${esc(empProf.phone || '')}" placeholder="10-digit mobile" /></div>
+            <div class="field"><label class="field-label">Age</label><input name="age" type="number" min="18" max="80" value="${esc(empProf.age || '')}" placeholder="e.g. 28" /></div>
+            <div class="field"><label class="field-label">Aadhaar Number</label><input name="aadhaar" maxlength="14" value="${esc(empProf.aadhaar || '')}" placeholder="12-digit Aadhaar" /></div>
+            <div class="field"><label class="field-label">PAN Number</label><input name="pan" maxlength="10" value="${esc(empProf.pan || '')}" placeholder="e.g. ABCDE1234F" style="text-transform:uppercase;" /></div>
+            <div class="field"><label class="field-label">Staff Login User ID</label><input name="userId" value="${esc(empLogin?.userId || '')}" placeholder="e.g. ${esc(g.empName.toLowerCase().split(' ')[0])}@nm" /></div>
+            <div class="field"><label class="field-label">Staff Login Password</label><input name="password" value="${esc(empLogin?.password || '')}" placeholder="Min 4 chars" /></div>
+            <div style="display:flex;align-items:flex-end;gap:8px;grid-column:span 1;">
+              <button class="btn btn-primary btn-sm" type="submit" style="min-height:42px;flex:1;">Save Details &amp; Login</button>
+              <button class="btn btn-sm" type="button" data-toggle-editemp="${gi}" style="min-height:42px;">Cancel</button>
+            </div>
+          </form>` : '';
+
         const assignBar = isOwner && g.isRealEmp ? `
           <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;padding:10px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid var(--border);">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -954,15 +991,17 @@
             <div>
               <h4 style="margin:0;font-size:15px;">${esc(g.empName)}</h4>
               <small style="color:var(--text-muted);">${g.dealers.length} dealer(s) linked under this employee</small>
+              ${profChips.length && (isOwner || currentRole().name === g.empName) ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;">${profChips.map((c) => `<span>${c}</span>`).join('')}</div>` : ''}
             </div>
-            <div style="display:flex;align-items:center;gap:12px;">
-              <div style="text-align:right;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="text-align:right;margin-right:4px;">
                 <div style="font-size:11px;color:var(--text-muted);">Total Due</div>
                 <div class="mono" style="font-size:16px;font-weight:800;color:#F2A900;">${inr(g.totalDue)}</div>
               </div>
-              ${isOwner && g.isRealEmp ? `<button class="btn btn-sm" data-del-emp="${esc(g.empName)}" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">Remove Emp</button>` : ''}
+              ${isOwner && g.isRealEmp ? `<button class="btn btn-sm" data-toggle-editemp="${gi}" type="button">Edit Details &amp; Login</button><button class="btn btn-sm" data-del-emp="${esc(g.empName)}" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">Remove Emp</button>` : ''}
             </div>
           </div>
+          ${editEmpBar}
           ${assignBar}
           ${g.dealers.length ? `<div class="table-wrap"><table>
             <thead><tr><th>Dealer</th><th>Phone / WA</th><th>City / PIN</th><th>GSTIN</th><th>Due (Tally)</th><th>Risk</th>${isOwner ? '<th>Reassign</th><th>Delete</th>' : ''}</tr></thead>
@@ -1209,7 +1248,7 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.4.1</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.5.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
@@ -1630,6 +1669,9 @@
       const iv = draftIntervals[idx];
       if (!iv || !window.IndiaPlaces?.estimateRoadKm) return;
       if (!iv.from || !iv.to) return;
+      const pairKey = `${String(iv.from).trim().toLowerCase()}|${String(iv.to).trim().toLowerCase()}`;
+      if (iv._lastKmPair === pairKey && Number(iv.km) > 0) return;
+      iv._lastKmPair = pairKey;
       const res = await window.IndiaPlaces.estimateRoadKm(iv.from, iv.to);
       if (!res || !Number.isFinite(res.km)) return;
       iv.km = res.km;
@@ -1865,6 +1907,22 @@
     root.querySelector('#taNoteInput')?.addEventListener('input', (e) => {
       draftTaNote = String(e.target.value || '');
     });
+    const updateOwnerClaimSummary = () => {
+      const rates = getRates();
+      const km = draftIntervals.reduce((s, iv) => s + Number(iv.km || 0), 0);
+      const hasStay = draftIntervals.some((iv) => !!iv.halt);
+      const taVal = draftTaAmount !== '' && Number.isFinite(Number(draftTaAmount)) ? Math.max(0, Number(draftTaAmount)) : Math.round(km * rates.taPerKm);
+      const daInp = root.querySelector('#tourForm [name="da"]');
+      const lodgeInp = root.querySelector('#draftLodgeSummaryInput');
+      const daVal = daInp ? Math.max(0, Number(daInp.value || 0)) : (hasStay ? rates.daWithStay : rates.daWithoutStay);
+      const lodgeVal = lodgeInp ? Math.max(0, Number(lodgeInp.value || 0)) : 0;
+      const sumEl = root.querySelector('#draftClaimSummary');
+      if (sumEl) sumEl.textContent = `TA ${inr(taVal)} + DA ${inr(daVal)} + Lodge ${inr(lodgeVal)}`;
+    };
+    if (activeRoleId === 'owner') {
+      root.querySelector('#tourForm [name="da"]')?.addEventListener('input', updateOwnerClaimSummary);
+      root.querySelector('#draftLodgeSummaryInput')?.addEventListener('input', updateOwnerClaimSummary);
+    }
     root.querySelector('#tourForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1874,11 +1932,15 @@
       const rawTa = String(fd.get('taAmount') ?? '').trim();
       const taAmount = rawTa !== '' && Number.isFinite(Number(rawTa)) ? Math.max(0, Number(rawTa)) : autoTa;
       const taNote = String(fd.get('taNote') || '').trim();
-      const hasStay = draftIntervals.some((iv) => iv.halt);
-      const fixedLodgeTotal = draftIntervals.reduce((s, iv) => {
+      const rawOwnerLodge = activeRoleId === 'owner' ? String(fd.get('lodging') ?? '').trim() : '';
+      const hasStay = draftIntervals.some((iv) => iv.halt) || (activeRoleId === 'owner' && Number(rawOwnerLodge) > 0);
+      const perStopLodge = draftIntervals.reduce((s, iv) => {
         if (!iv.halt) return s;
         return s + (activeRoleId === 'owner' ? Number(iv.lodging || rates.fixedLodgeCost) : rates.fixedLodgeCost);
       }, 0);
+      const fixedLodgeTotal = activeRoleId === 'owner' && rawOwnerLodge !== '' && Number.isFinite(Number(rawOwnerLodge))
+        ? Math.max(0, Number(rawOwnerLodge))
+        : perStopLodge;
       const daVal = activeRoleId === 'owner'
         ? Number(fd.get('da') || (hasStay ? rates.daWithStay : rates.daWithoutStay))
         : (hasStay ? rates.daWithStay : rates.daWithoutStay);
@@ -1980,15 +2042,28 @@
     });
     root.querySelector('#createEmpForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (activeRoleId !== 'owner') return toast('Only Owner can create employees.');
       const fd = new FormData(e.target);
       const name = String(fd.get('empName') || '').trim();
+      const phone = String(fd.get('empPhone') || '').trim();
+      const age = String(fd.get('empAge') || '').trim();
+      const aadhaar = String(fd.get('empAadhaar') || '').trim();
+      const pan = String(fd.get('empPan') || '').trim().toUpperCase();
       const userId = String(fd.get('empUserId') || '').trim();
       const password = String(fd.get('empPass') || '').trim();
       if (!name) return;
       if (state.employeesList.some((x) => x.toLowerCase() === name.toLowerCase())) {
         return toast(`Employee "${name}" already exists.`);
       }
+      if (aadhaar && aadhaar.replace(/\D/g, '').length !== 12) {
+        return toast('Aadhaar number must be 12 digits.');
+      }
+      if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) {
+        return toast('PAN number must be valid 10-character format (e.g. ABCDE1234F).');
+      }
       state.employeesList.push(name);
+      if (!state.employeeProfiles || typeof state.employeeProfiles !== 'object') state.employeeProfiles = {};
+      state.employeeProfiles[name] = { phone, age, aadhaar, pan };
       if (userId && password.length >= 4) {
         const newId = 'staff_' + Date.now();
         state.roles.push({
@@ -2001,12 +2076,60 @@
       renderAll();
       toast(userId && password.length >= 4
         ? `Created employee "${name}" with login (${userId})`
-        : `Created employee "${name}"! Assign dealers below.`);
+        : `Created employee "${name}"! Assign dealers or edit details below.`);
+    });
+    root.querySelectorAll('[data-toggle-editemp]').forEach((b) => b.onclick = () => {
+      const form = root.querySelector(`[data-editemp-form="${b.dataset.toggleEditemp}"]`);
+      if (form) form.style.display = form.style.display === 'none' ? 'grid' : 'none';
+    });
+    root.querySelectorAll('[data-editemp-form]').forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (activeRoleId !== 'owner') return toast('Only Owner can edit employee details.');
+        const fd = new FormData(form);
+        const empName = form.dataset.empName;
+        const phone = String(fd.get('phone') || '').trim();
+        const age = String(fd.get('age') || '').trim();
+        const aadhaar = String(fd.get('aadhaar') || '').trim();
+        const pan = String(fd.get('pan') || '').trim().toUpperCase();
+        const userId = String(fd.get('userId') || '').trim();
+        const password = String(fd.get('password') || '').trim();
+        if (aadhaar && aadhaar.replace(/\D/g, '').length !== 12) {
+          return toast('Aadhaar number must be 12 digits.');
+        }
+        if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) {
+          return toast('PAN number must be valid 10-character format (e.g. ABCDE1234F).');
+        }
+        if (userId && password.length > 0 && password.length < 4) {
+          return toast('Staff login password must be at least 4 characters.');
+        }
+        if (!state.employeeProfiles || typeof state.employeeProfiles !== 'object') state.employeeProfiles = {};
+        state.employeeProfiles[empName] = { phone, age, aadhaar, pan };
+
+        if (userId && password.length >= 4) {
+          const existingRole = state.roles.find((r) => r.roleKey === 'sales' && String(r.name || '').toLowerCase() === empName.toLowerCase());
+          if (existingRole) {
+            existingRole.userId = userId;
+            existingRole.password = password;
+            existingRole.pin = password;
+          } else {
+            state.roles.push({
+              id: 'staff_' + Date.now(), userId, password, pin: password, roleKey: 'sales',
+              label: `Field Sales (${empName})`, name: empName,
+              access: ['dashboard', 'orderform', 'orders', 'tours', 'voice', 'dealers', 'godown', 'service', 'electricians', 'planner']
+            });
+          }
+        }
+        saveState();
+        renderAll();
+        toast(`Updated details & login for "${empName}"!`);
+      });
     });
     root.querySelectorAll('[data-del-emp]').forEach((b) => b.onclick = () => {
       const empName = b.dataset.delEmp;
       if (!confirm(`Remove employee "${empName}"?\n\nTheir linked dealers will safely move to Unassigned Dealers (not deleted).`)) return;
       state.employeesList = state.employeesList.filter((x) => x !== empName);
+      if (state.employeeProfiles && state.employeeProfiles[empName]) delete state.employeeProfiles[empName];
       state.dealers.forEach((d) => { if (d.assignedEmployee === empName) d.assignedEmployee = ''; });
       saveState();
       renderAll();
