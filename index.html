@@ -3,9 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>V-CONTROL (NM) v6.5.0 — Connect to Control</title>
-  <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA — Executive Obsidian & Crisp Alabaster dual-theme design, Tally Prime XML/JSON/Excel sync, Month-End Closeout PDF, Voice Command dictation, and employee TA/DA/BA." />
+  <title>V-CONTROL (NM) v7.0.0 — Distribution &amp; Field Operations</title>
+  <meta name="description" content="V-CONTROL (Nakshatra Marketing, Kalaburagi) distribution management PWA — Tally Prime XML/JSON/Excel sync, JSON upsert pipeline, multi-stop tours with TA/DA/Lodging, employee profiles, leave approvals, and Month-End Closeout." />
+  <meta property="og:title" content="V-CONTROL (NM) — Distribution &amp; Field Operations" />
+  <meta property="og:description" content="Run daily V-CONTROL distribution operations: Tally Prime sync, dealer accounts, field tours, TA/DA/Lodging, stock audits, and Month-End Closeout." />
+  <meta property="og:type" content="website" />
   <meta name="theme-color" content="#0B0D10" id="themeColorMeta" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/V-CONTROL_Favicon_32x32.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <script>
@@ -14,11 +20,11 @@
         var t = localStorage.getItem('v_control_nm_theme') || 'dark';
         document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
         var m = document.getElementById('themeColorMeta');
-        if (m) m.setAttribute('content', t === 'light' ? '#F7F8FA' : '#0B0D10');
+        if (m) m.setAttribute('content', t === 'light' ? '#F5F6F8' : '#0B0D10');
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=6.5.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=7.0.0" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -39,7 +45,7 @@
       <!-- Sticky Apple HIG Header -->
       <header class="topbar">
         <div class="topbar-title">
-          <h2 id="pageTitle">Home</h2>
+          <h1 id="pageTitle">Home</h1>
           <small id="pageSubtitle">As of --:--</small>
         </div>
         <div class="topbar-controls">
@@ -94,7 +100,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
         <div>
           <h3 style="margin:0;font-size:17px;font-weight:700;letter-spacing:-0.02em;">Controls &amp; Account</h3>
-          <small style="color:var(--text-secondary);">Version <span id="appVersionBadge">v6.5.0</span> · V-CONTROL (NM)</small>
+          <small style="color:var(--text-secondary);">Version <span id="appVersionBadge">v7.0.0</span> · V-CONTROL (NM)</small>
         </div>
         <button class="btn btn-ghost btn-icon" id="controlsSheetClose" type="button" aria-label="Close">✕</button>
       </div>
@@ -197,21 +203,21 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="./js/tally-parser.js?v=6.5.0"></script>
-  <script src="./js/json-sync-pipeline.js?v=6.5.0"></script>
-  <script src="./js/supabase-client.js?v=6.5.0"></script>
-  <script src="./js/india-places.js?v=6.5.0"></script>
-  <script src="./js/voice-coach.js?v=6.5.0"></script>
-  <script src="./js/voice-commands.js?v=6.5.0"></script>
-  <script src="./js/order-pdf.js?v=6.5.0"></script>
-  <script src="./js/month-close.js?v=6.5.0"></script>
-  <script src="./js/data.js?v=6.5.0"></script>
-  <script src="./js/app.js?v=6.5.0"></script>
+  <script src="./js/tally-parser.js?v=7.0.0"></script>
+  <script src="./js/json-sync-pipeline.js?v=7.0.0"></script>
+  <script src="./js/supabase-client.js?v=7.0.0"></script>
+  <script src="./js/india-places.js?v=7.0.0"></script>
+  <script src="./js/voice-coach.js?v=7.0.0"></script>
+  <script src="./js/voice-commands.js?v=7.0.0"></script>
+  <script src="./js/order-pdf.js?v=7.0.0"></script>
+  <script src="./js/month-close.js?v=7.0.0"></script>
+  <script src="./js/data.js?v=7.0.0"></script>
+  <script src="./js/app.js?v=7.0.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       // Never force window.location.reload() mid-session while user is typing in forms.
       // New SW activates cleanly and takes effect on the user's next manual refresh.
-      navigator.serviceWorker.register('./sw.js?v=6.5.0').then((reg) => reg.update()).catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=7.0.0').then((reg) => reg.update()).catch(() => {});
     }
   </script>
 </body>

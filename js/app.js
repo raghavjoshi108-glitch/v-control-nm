@@ -909,7 +909,7 @@
     };
 
     const createEmpCard = isOwner ? `
-      <div class="card" style="border-left:3px solid #00B87C;">
+      <div class="card" >
         <h3 style="margin:0 0 6px;font-size:15px;">+ Create Employee</h3>
         <small style="color:var(--text-muted);display:block;margin-bottom:10px;">Add a new field employee with profile details and optional <strong>Staff Login User ID &amp; Password</strong>.</small>
         <form id="createEmpForm" class="grid-4">
@@ -986,7 +986,7 @@
           </div>` : '';
 
         return `
-        <div class="card" style="border-left:3px solid #F2A900;">
+        <div class="card" >
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);">
             <div>
               <h4 style="margin:0;font-size:15px;">${esc(g.empName)}</h4>
@@ -1193,7 +1193,7 @@
     return `<div style="display:flex;flex-direction:column;gap:14px;">
       <!-- 2-Step Guided Workflow -->
       <div class="grid-2">
-        <div class="card" style="border-left:3px solid ${step1Done ? '#00B87C' : '#F2A900'};">
+        <div class="card" >
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
             <strong style="font-size:13px;">Step 1: Dealer Master List (Strict Check)</strong>
             <span class="badge ${step1Done ? 'b-ok' : 'b-warn'}">${step1Done ? 'LOADED' : 'REQUIRED FIRST'}</span>
@@ -1201,7 +1201,7 @@
           <p style="margin:0 0 6px;font-size:12px;color:var(--text-muted);">Only dealers with valid <strong>GSTIN + Phone (10+ digits) + Address</strong> are auto-accepted. Missing details appear below to fill manually or skip.</p>
           <div class="mono" style="font-size:11px;color:#00B87C;">Current: ${state.dealers.length} dealers · ${withGstin} GSTIN · ${withPhone} phones · ${withAddr} addresses</div>
         </div>
-        <div class="card" style="border-left:3px solid ${step2Done ? '#00B87C' : '#38BDF8'};">
+        <div class="card" >
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
             <strong style="font-size:13px;">Step 2: Outstanding / Bills / Stock</strong>
             <span class="badge ${step2Done ? 'b-ok' : 'b-info'}">${step2Done ? 'SYNCED' : 'NEXT STEP'}</span>
@@ -1211,7 +1211,7 @@
         </div>
       </div>
 
-      <div class="card" style="border-left:3px solid #F43F5E;padding:12px 16px;">
+      <div class="card" style="padding:12px 16px;">
         <strong style="font-size:12px;color:#F43F5E;">❌ Do NOT Upload:</strong>
         <span style="font-size:12px;color:var(--text-muted);"> Balance Sheet, Profit &amp; Loss (P&amp;L), Trial Balance, Cash Flow, Ratio Analysis, or Payroll reports — these are automatically blocked.</span>
       </div>
@@ -1248,12 +1248,12 @@
         </div>
       </details>
 
-      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v6.5.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><div><h3 style="margin:0;font-size:15px;">Tally Prime Exchange Hub <span class="badge b-info mono">v7.0.0</span></h3><small style="color:var(--text-muted)">Strict validation: GSTIN + Phone + Address · Due Dates &amp; Overdue Days (.xml, .json, .xlsx, .xls, .csv)</small></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm" id="tallyLoadDemoBtn" type="button">${state.isDemoMode ? 'Exit Demo &amp; Clear' : '🎭 Load Demo Mode'}</button><button class="btn btn-sm" id="tallyClearAllBtn" type="button" style="color:#F43F5E;border-color:rgba(244,63,94,0.4);">🗑 Clear All Data</button><button class="btn btn-primary btn-sm" id="exportTallyXmlBtn" type="button">Export Tally XML</button></div></div>
         <label class="dropzone" style="display:block;margin-bottom:12px;"><input type="file" id="tallyFileInput" multiple style="display:none;"/><strong>Drop or Tap to Upload Tally Prime File(s)</strong><br/><small style="color:var(--text-muted);">Step 1: Master.xml (GSTIN/Phone/Address) → Step 2: GrpSum / GrpBills (Dues/Due Dates/Overdue)</small></label>
         <textarea id="tallyPasteArea" rows="3" style="width:100%;" placeholder="Or paste raw Tally Prime XML / JSON / CSV..."></textarea>
         <button class="btn btn-primary btn-sm" id="parsePastedBtn" style="margin-top:8px;" type="button">Parse &amp; Validate</button>${parsedHtml}</div>
 
-      <div class="card" style="display:flex;flex-direction:column;gap:14px;border-left:3px solid var(--accent);">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <div>
             <h3 style="margin:0;font-size:15px;font-weight:700;">JSON Upsert &amp; Sync Pipeline</h3>
@@ -1348,10 +1348,10 @@
 
     return `<div style="display:flex;flex-direction:column;gap:14px;">
       <section class="grid-4">
-        <div class="card" style="border-left:3px solid #00B87C;"><div class="kpi-label">Kept Permanently — Dealers</div><div class="kpi-value mono">${sum.dealersCount}</div><div class="kpi-sub">Names, phones, GSTIN kept</div></div>
-        <div class="card" style="border-left:3px solid #00B87C;"><div class="kpi-label">Kept Permanently — Stock SKUs</div><div class="kpi-value mono">${sum.productsCount}</div><div class="kpi-sub">Master stock list kept</div></div>
-        <div class="card" style="border-left:3px solid #F2A900;"><div class="kpi-label">Cleared — Orders &amp; Tours</div><div class="kpi-value mono">${sum.ordersCount} / ${sum.toursCount}</div><div class="kpi-sub">Orders ${inr(sum.orderTotal)} · Claims ${inr(sum.tourClaimTotal)}</div></div>
-        <div class="card" style="border-left:3px solid #F43F5E;"><div class="kpi-label">Cleared — Tickets / Elec / Plan</div><div class="kpi-value mono">${sum.ticketsCount} / ${sum.electriciansCount} / ${sum.plannerCount}</div><div class="kpi-sub">Archived into PDF first</div></div>
+        <div class="card" ><div class="kpi-label">Kept Permanently — Dealers</div><div class="kpi-value mono">${sum.dealersCount}</div><div class="kpi-sub">Names, phones, GSTIN kept</div></div>
+        <div class="card" ><div class="kpi-label">Kept Permanently — Stock SKUs</div><div class="kpi-value mono">${sum.productsCount}</div><div class="kpi-sub">Master stock list kept</div></div>
+        <div class="card" ><div class="kpi-label">Cleared — Orders &amp; Tours</div><div class="kpi-value mono">${sum.ordersCount} / ${sum.toursCount}</div><div class="kpi-sub">Orders ${inr(sum.orderTotal)} · Claims ${inr(sum.tourClaimTotal)}</div></div>
+        <div class="card" ><div class="kpi-label">Cleared — Tickets / Elec / Plan</div><div class="kpi-value mono">${sum.ticketsCount} / ${sum.electriciansCount} / ${sum.plannerCount}</div><div class="kpi-sub">Archived into PDF first</div></div>
       </section>
 
       <div class="card">
@@ -1413,7 +1413,7 @@
 
   function renderTeam() {
     return `<div style="display:flex;flex-direction:column;gap:14px;">
-      <div class="card" style="border-left:3px solid #F2A900;">
+      <div class="card" >
         <h3 style="margin:0 0 6px;font-size:15px;">Assign Employee Account (User ID &amp; Password)</h3>
         <small style="color:var(--text-muted);display:block;margin-bottom:12px;">Create login credentials for your field staff, accounts, or godown manager. They can sign in via the top-right <strong>Login</strong> button.</small>
         <form id="createStaffForm" class="grid-4">
@@ -1451,7 +1451,7 @@
         </table></div>
       </div>
 
-      <div class="card" style="border-left:3px solid #F43F5E;">
+      <div class="card" >
         <h3 style="margin:0 0 6px;font-size:15px;color:#F43F5E;">Reset / Clear All App Data</h3>
         <small style="color:var(--text-muted);display:block;margin-bottom:12px;">Use this to wipe demo/old local data before uploading fresh Tally Prime files.</small>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">

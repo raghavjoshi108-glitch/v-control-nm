@@ -1,19 +1,19 @@
-const CACHE_NAME = 'v-control-nm-v6.5.0';
+const CACHE_NAME = 'v-control-nm-v7.0.0';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/styles.css?v=6.5.0',
-  './js/tally-parser.js?v=6.5.0',
-  './js/json-sync-pipeline.js?v=6.5.0',
-  './js/supabase-client.js?v=6.5.0',
-  './js/india-places.js?v=6.5.0',
-  './js/voice-coach.js?v=6.5.0',
-  './js/voice-commands.js?v=6.5.0',
-  './js/order-pdf.js?v=6.5.0',
-  './js/month-close.js?v=6.5.0',
-  './js/data.js?v=6.5.0',
-  './js/app.js?v=6.5.0'
+  './css/styles.css?v=7.0.0',
+  './js/tally-parser.js?v=7.0.0',
+  './js/json-sync-pipeline.js?v=7.0.0',
+  './js/supabase-client.js?v=7.0.0',
+  './js/india-places.js?v=7.0.0',
+  './js/voice-coach.js?v=7.0.0',
+  './js/voice-commands.js?v=7.0.0',
+  './js/order-pdf.js?v=7.0.0',
+  './js/month-close.js?v=7.0.0',
+  './js/data.js?v=7.0.0',
+  './js/app.js?v=7.0.0'
 ];
 
 self.addEventListener('install', (event) => {
